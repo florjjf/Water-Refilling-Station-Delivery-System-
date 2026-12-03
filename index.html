@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AguaVita Delivery Manager</title>
+  <noscript><meta http-equiv="refresh" content="0; url=login.html"></noscript>
+  <style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#6a7694;background:#f4f6fb}</style>
+</head>
+<body>
+<p>Loading AguaVita…</p>
+<script>
+  // Front door: signed-in users go to their workspace, everyone else to the login page.
+  (async () => {
+    try {
+      const res = await fetch("/api/me", { credentials: "same-origin" });
+      if (!res.ok) throw new Error();
+      const { role } = await res.json();
+      location.replace(role === "rider" ? "my-deliveries.html" : "dashboard.html");
+    } catch {
+      location.replace("login.html");
+    }
+  })();
+</script>
+</body>
+</html>

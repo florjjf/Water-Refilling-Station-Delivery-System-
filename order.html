@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Order · AguaVita</title>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/detail.css">
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+</head>
+<body data-allow="owner,staff">
+<div class="app">
+
+  <aside class="sidebar">
+    <div class="logo">
+      <img src="images/logo.svg" alt="" width="32" height="32">
+      <div><strong>AguaVita</strong><small>DELIVERY MANAGER</small></div>
+    </div>
+    <p class="nav-label">WORKSPACE</p>
+    <nav id="nav">
+      <a href="dashboard.html" data-roles="owner,staff"><i data-lucide="layout-grid"></i>Overview</a>
+      <a href="orders.html" class="active" data-roles="owner,staff"><i data-lucide="shopping-bag"></i>Orders <span class="badge">6</span></a>
+      <a href="deliveries.html" data-roles="owner,staff"><i data-lucide="truck"></i>Deliveries</a>
+      <a href="my-deliveries.html" data-roles="rider"><i data-lucide="truck"></i>My deliveries</a>
+      <a href="customers.html" data-roles="owner,staff"><i data-lucide="users"></i>Customers</a>
+      <a href="payments.html" data-roles="owner,staff"><i data-lucide="credit-card"></i>Payments</a>
+      <a href="gallons.html" data-roles="owner,staff"><i data-lucide="droplet"></i>Gallons &amp; stock</a>
+      <a href="deposits.html" data-roles="owner,staff"><i data-lucide="package"></i>Container deposits</a>
+      <a href="riders.html" data-roles="owner"><i data-lucide="bike"></i>Riders</a>
+      <a href="routes.html" data-roles="owner"><i data-lucide="route"></i>Routes</a>
+      <a href="reports.html" data-roles="owner"><i data-lucide="bar-chart-3"></i>Reports</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="station-open"><strong><span class="dot"></span>Station is open</strong><small>Serving until 6:00 PM</small></div>
+      <a href="settings.html" data-roles="owner"><i data-lucide="settings"></i>Settings</a>
+      <div class="me">
+        <span class="avatar" id="meInitials">SA</span>
+        <div><strong id="meName">Station admin</strong><small id="meRole">Owner account</small></div>
+        <button id="logout" title="Sign out"><i data-lucide="log-out"></i></button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <span><i data-lucide="map-pin"></i> <strong>Brgy. 10, Impalambong</strong> <small>Malaybalay City</small></span>
+      <div class="topbar-right">
+        <label class="search"><i data-lucide="search"></i><input placeholder="Search anything…"></label>
+        <button class="icon-btn"><i data-lucide="bell"></i></button>
+        <span class="pill" id="workspaceTag">Admin workspace</span>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="page-head">
+        <div>
+          <p class="crumb"><a href="orders.html">Orders</a> / <span id="crumbId"></span></p>
+          <div class="title-row"><h1 id="oTitle"></h1><span id="oTags" class="title-row"></span></div>
+          <p class="sub" id="oWhen"></p>
+        </div>
+        <div class="actions">
+          <a class="btn-outline" href="orders.html">Back</a>
+          <button class="btn-outline" id="printBtn" type="button">Print receipt</button>
+          <a class="btn" id="payBtn" href="payments.html">Record payment</a>
+        </div>
+      </div>
+
+      <div class="order-grid">
+        <div class="stack">
+          <section class="card flush">
+            <h3 class="pad">Order items</h3>
+            <div class="table-wrap">
+              <table class="roomy">
+                <thead><tr><th>Item</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead>
+                <tbody id="items"></tbody>
+              </table>
+            </div>
+            <dl class="kv totals">
+              <div><dt>Items subtotal</dt><dd id="tSub"></dd></div>
+              <div><dt>Container deposit</dt><dd id="tDep"></dd></div>
+              <div class="total"><dt>Order total</dt><dd id="tTotal"></dd></div>
+              <div><dt>Empty containers</dt><dd id="tReturned"></dd></div>
+            </dl>
+          </section>
+
+          <section class="card panel">
+            <h3>Customer</h3>
+            <dl class="kv">
+              <div><dt>Name</dt><dd><a id="cName" href="#"></a></dd></div>
+              <div><dt>Contact</dt><dd><a id="cPhone" href="#"></a></dd></div>
+              <div><dt>Delivery address</dt><dd id="cAddr"></dd></div>
+            </dl>
+            <div class="callout"><strong>Order notes</strong><p id="oNotes"></p></div>
+          </section>
+        </div>
+
+        <div class="stack">
+          <section class="card panel">
+            <h3>Payment summary</h3>
+            <dl class="kv">
+              <div><dt>Order total</dt><dd id="pTotal"></dd></div>
+              <div><dt>Total paid</dt><dd id="pPaid"></dd></div>
+              <div class="total"><dt>Balance</dt><dd id="pBal"></dd></div>
+              <div><dt>Status</dt><dd id="pStatus"></dd></div>
+            </dl>
+            <ul class="plain-list" id="pList"></ul>
+            <p class="muted" id="pEmpty" hidden>No payments recorded yet.</p>
+          </section>
+
+          <section class="card panel">
+            <h3>Delivery</h3>
+            <dl class="kv">
+              <div><dt>Status</dt><dd id="dStatus"></dd></div>
+              <div><dt>Rider</dt><dd id="dRider"></dd></div>
+              <div><dt>Route</dt><dd id="dRoute"></dd></div>
+              <div><dt>Scheduled</dt><dd id="dWhen"></dd></div>
+            </dl>
+            <a class="link" id="dLink" href="#">View delivery →</a>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<script src="js/layout.js"></script>
+<script src="js/demo-data.js"></script>
+<script src="js/order.js"></script>
+</body>
+</html>

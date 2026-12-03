@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Something went wrong · AguaVita</title>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/detail.css">
+</head>
+<body>
+<main class="auth-wrap">
+  <div class="auth-card center">
+    <div class="brand" style="justify-content:center">
+      <img src="images/logo.svg" alt="" width="36" height="36">
+      <div style="text-align:left"><strong>AguaVita</strong><small>DELIVERY MANAGER</small></div>
+    </div>
+    <div class="err-code" id="code">404</div>
+    <h1 id="title">Page not found</h1>
+    <p class="sub" id="msg">The page you’re looking for doesn’t exist or was moved.</p>
+    <p class="muted" id="ref" hidden></p>
+    <div class="row-btns center-btns">
+      <button class="btn-outline" id="back" type="button">Go back</button>
+      <a class="btn" href="index.html">Go to my workspace</a>
+    </div>
+  </div>
+</main>
+<script>
+  // error.html?code=403 | 404 | 500  (&ref=ABC123 shows a reference ID, as in your error-handling design)
+  const messages = {
+    403: ["Access denied", "Your account doesn’t have permission to open this page. If you need access, contact your Station Administrator."],
+    404: ["Page not found", "The page you’re looking for doesn’t exist or was moved."],
+    500: ["Something went wrong", "We couldn’t finish that request. Please try again in a moment."],
+  };
+  const q = new URLSearchParams(location.search);
+  const code = messages[q.get("code")] ? q.get("code") : "404";
+  document.getElementById("code").textContent = code;
+  document.getElementById("title").textContent = messages[code][0];
+  document.getElementById("msg").textContent = messages[code][1];
+  document.title = messages[code][0] + " · AguaVita";
+  const ref = (q.get("ref") || "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 20);   // never print raw URL text
+  if (ref) { const r = document.getElementById("ref"); r.textContent = "Reference ID: " + ref; r.hidden = false; }
+  document.getElementById("back").onclick = () => history.length > 1 ? history.back() : (location.href = "index.html");
+</script>
+</body>
+</html>
