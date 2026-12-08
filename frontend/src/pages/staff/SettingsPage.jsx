@@ -1,0 +1,113 @@
+import { useState, useEffect } from 'react';
+import { settingService } from '../../api/settingService';
+import { useAuth } from '../../hooks/useAuth';
+import { ROLES } from '../../config/constants';
+
+export function SettingsPage() {
+  const { user } = useAuth();
+  const canEdit = user?.role === ROLES.OWNER;
+  const [settings, setSettings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(null);
+  const [editValue, setEditValue] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    settingService.getAllSettings()
+      .then((result) => {
+        if (active) setSettings(Array.isArray(result) ? result : []);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message || 'Unable to load settings.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const startEdit = (setting) => {
+    setEditing(setting.key);
+    setEditValue(typeof setting.value === 'string' ? setting.value : JSON.stringify(setting.value, null, 2));
+    setError('');
+  };
+
+  const saveEdit = async () => {
+    const original = settings.find((setting) => setting.key === editing);
+    if (!original) return;
+    let value = editValue;
+    if (typeof original.value !== 'string') {
+      try {
+        value = JSON.parse(editValue);
+      } catch {
+        setError('Enter valid JSON for this setting.');
+        return;
+      }
+    }
+
+    setSaving(true);
+    setError('');
+    try {
+      const updated = await settingService.updateSetting(editing, { value });
+      setSettings((current) => current.map((setting) => setting.key === updated.key ? updated : setting));
+      setEditing(null);
+      setNotice(`Saved "${updated.key}".`);
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to save this setting.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="settings-page">
+      <div className="page-head">
+        <div>
+          <h1>Settings</h1>
+          <p className="sub">System configuration and station settings.</p>
+        </div>
+      </div>
+      {notice && <p className="form-success" role="status">{notice}</p>}
+      {error && !editing && <p className="form-error" role="alert">{error}</p>}
+      <section className="card flush">
+        <div className="table-wrap">
+          <table className="roomy">
+            <thead><tr><th>Key</th><th>Value</th><th>Description</th><th>Action</th></tr></thead>
+            <tbody>
+              {!loading && settings.map((setting) => (
+                <tr key={setting.key}>
+                  <td>{setting.key}</td>
+                  <td>{typeof setting.value === 'string' ? setting.value : JSON.stringify(setting.value)}</td>
+                  <td>{setting.description || '—'}</td>
+                  <td>{canEdit ? <button className="action-link" onClick={() => startEdit(setting)}>Edit</button> : '—'}</td>
+                </tr>
+              ))}
+              {loading && <tr><td colSpan="4">Loading settings…</td></tr>}
+              {!loading && !error && !settings.length && <tr><td colSpan="4">No settings are configured.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {editing && (
+        <div className="modal-overlay" onClick={() => !saving && setEditing(null)}>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="setting-edit-title" onClick={(event) => event.stopPropagation()}>
+            <h3 id="setting-edit-title">Edit {editing}</h3>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <div className="form-group">
+              <label htmlFor="setting-value">Value</label>
+              <textarea id="setting-value" value={editValue} onChange={(event) => setEditValue(event.target.value)} />
+            </div>
+            <div className="modal-actions">
+              <button className="btn-outline" disabled={saving} onClick={() => setEditing(null)}>Cancel</button>
+              <button className="btn" disabled={saving} onClick={saveEdit}>{saving ? 'Saving…' : 'Save setting'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,210 @@
+import { useState, useEffect } from 'react';
+import { deliveryService } from '../../api/deliveryService';
+import { riderService } from '../../api/riderService';
+import { exportToCsv } from '../../utils/normalizers';
+import { QrVerifyModal } from '../../components/common/QrVerifyModal';
+import { Icon } from '../../components/common/Icon';
+
+const deliveryStatuses = ['Pending', 'Assigned', 'Out for delivery', 'Delivered', 'Cancelled'];
+
+export function DeliveriesPage() {
+  const [deliveries, setDeliveries] = useState([]);
+  const [riders, setRiders] = useState([]);
+  const [filter, setFilter] = useState('all');
+  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [selectedDelivery, setSelectedDelivery] = useState(null);
+  const [form, setForm] = useState({ riderId: '', status: 'Pending' });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    Promise.all([
+      deliveryService.listDeliveries({ page: 1, limit: 50 }),
+      riderService.listRiders({ limit: 50 }),
+    ])
+      .then(([deliveryResult, riderResult]) => {
+        if (!active) return;
+        setDeliveries(deliveryResult.deliveries || []);
+        setRiders(riderResult.riders || []);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message || 'Unable to load deliveries.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const visibleDeliveries = deliveries.filter((delivery) => {
+    const matchesStatus = filter === 'all' || delivery.status === filter;
+    const searchText = `${delivery.deliveryNumber} ${delivery.customerName} ${delivery.orderNumber}`.toLowerCase();
+    return matchesStatus && (!query || searchText.includes(query.toLowerCase()));
+  });
+
+  const openDelivery = (delivery) => {
+    const riderId = delivery.rider_id && typeof delivery.rider_id === 'object'
+      ? delivery.rider_id.rider_id || delivery.rider_id.id
+      : delivery.rider_id;
+    setSelectedDelivery(delivery);
+    setForm({ riderId: riderId ? String(riderId) : '', status: delivery.status });
+    setError('');
+  };
+
+  const saveDelivery = async () => {
+    if (!selectedDelivery) return;
+    setSaving(true);
+    setError('');
+    try {
+      const updated = await deliveryService.updateDelivery(selectedDelivery.id, {
+        rider_id: form.riderId || null,
+        delivery_status: form.status,
+      });
+      const rider = riders.find((item) => String(item.id) === String(form.riderId));
+      setDeliveries((current) => current.map((delivery) => delivery.id === selectedDelivery.id
+        ? {
+          ...delivery,
+          ...updated,
+          rider_id: rider || null,
+          riderName: rider?.full_name || '',
+          status: form.status,
+          delivery_status: form.status,
+        }
+        : delivery));
+      setSelectedDelivery(null);
+      setNotice('Delivery assignment updated.');
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to update delivery.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const tagClass = { Pending: 'amber', Assigned: 'blue', 'Out for delivery': 'blue', Delivered: 'green', Cancelled: 'gray' };
+
+  return (
+    <div className="deliveries-page">
+      <div className="page-head">
+        <div>
+          <h1>Deliveries</h1>
+          <p className="sub">Assign riders and track delivery status.</p>
+        </div>
+        <div className="actions">
+          <button
+            type="button"
+            className="btn-outline"
+            disabled={!deliveries.length}
+            onClick={() => exportToCsv('deliveries.csv', ['Delivery', 'Order', 'Customer', 'Rider', 'Status', 'Scheduled'], deliveries.map((delivery) => [
+              delivery.deliveryNumber,
+              delivery.orderNumber,
+              delivery.customerName,
+              delivery.riderName,
+              delivery.status,
+              delivery.scheduledTime,
+            ]))}
+          >
+            Export
+          </button>
+          <button type="button" className="btn" onClick={() => setQrModalOpen(true)}>
+            <Icon name="qr-code" size={16} />
+            <span>Verify QR</span>
+          </button>
+        </div>
+      </div>
+
+      <QrVerifyModal
+        open={qrModalOpen}
+        onClose={() => setQrModalOpen(false)}
+        onVerified={(verifiedOrder) => {
+          setDeliveries((current) =>
+            current.map((d) =>
+              String(d.orderNumber) === String(verifiedOrder.orderNumber)
+                ? { ...d, status: 'Delivered', delivery_status: 'Delivered' }
+                : d
+            )
+          );
+        }}
+      />
+
+      {notice && <p className="form-success" role="status">{notice}</p>}
+      {error && !selectedDelivery && <p className="form-error" role="alert">{error}</p>}
+
+      <section className="stats">
+        <article className="card stat"><div><span>Total deliveries</span><b>{deliveries.length}</b></div></article>
+        <article className="card stat"><div><span>Pending</span><b>{deliveries.filter((delivery) => delivery.status === 'Pending').length}</b></div></article>
+        <article className="card stat"><div><span>Out for delivery</span><b>{deliveries.filter((delivery) => delivery.status === 'Out for delivery').length}</b></div></article>
+        <article className="card stat"><div><span>Delivered</span><b>{deliveries.filter((delivery) => delivery.status === 'Delivered').length}</b></div></article>
+      </section>
+
+      <div className="toolbar">
+        <div className="chips">
+          {['all', 'Pending', 'Out for delivery', 'Delivered'].map((status) => (
+            <button key={status} className={`chip ${filter === status ? 'on' : ''}`} onClick={() => setFilter(status)}>
+              {status === 'all' ? 'All deliveries' : status}
+            </button>
+          ))}
+        </div>
+        <div className="toolbar-right">
+          <input className="plain" type="search" placeholder="Search delivery or customer" value={query} onChange={(event) => setQuery(event.target.value)} />
+        </div>
+      </div>
+
+      <section className="card flush">
+        <div className="table-wrap">
+          <table className="roomy">
+            <thead>
+              <tr><th>Delivery / order</th><th>Customer</th><th>Rider</th><th>Time</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              {!loading && visibleDeliveries.map((delivery) => (
+                <tr key={delivery.id}>
+                  <td><strong>#{delivery.deliveryNumber}</strong><br /><small>Order #{delivery.orderNumber}</small></td>
+                  <td>{delivery.customerName}</td>
+                  <td>{delivery.riderName || 'Not assigned'}</td>
+                  <td>{delivery.scheduledTime ? new Date(delivery.scheduledTime).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) : '–'}</td>
+                  <td><span className={`tag ${tagClass[delivery.status] || ''}`}>{delivery.status}</span></td>
+                  <td><button className="action-link" onClick={() => openDelivery(delivery)}>Manage</button></td>
+                </tr>
+              ))}
+              {loading && <tr><td colSpan="6">Loading deliveries…</td></tr>}
+              {!loading && !error && !visibleDeliveries.length && <tr><td colSpan="6">No matching deliveries found.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {selectedDelivery && (
+        <div className="modal-overlay" onClick={() => !saving && setSelectedDelivery(null)}>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="delivery-manage-title" onClick={(event) => event.stopPropagation()}>
+            <h3 id="delivery-manage-title">Manage delivery #{selectedDelivery.deliveryNumber}</h3>
+            <p>{selectedDelivery.customerName} &bull; {selectedDelivery.customerAddress}</p>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <div className="form-group">
+              <label htmlFor="delivery-rider">Assigned rider</label>
+              <select id="delivery-rider" value={form.riderId} onChange={(event) => setForm((current) => ({ ...current, riderId: event.target.value }))}>
+                <option value="">Not assigned</option>
+                {riders.map((rider) => <option key={rider.id} value={rider.id}>{rider.full_name}</option>)}
+              </select>
+            </div>
+            <div className="form-group">
+              <label htmlFor="delivery-status">Status</label>
+              <select id="delivery-status" value={form.status} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value }))}>
+                {deliveryStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
+              </select>
+            </div>
+            <div className="modal-actions">
+              <button className="btn-outline" disabled={saving} onClick={() => setSelectedDelivery(null)}>Cancel</button>
+              <button className="btn" disabled={saving} onClick={saveDelivery}>{saving ? 'Saving…' : 'Save delivery'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,226 @@
+import { useState, useEffect } from 'react';
+import { paymentService } from '../../api/paymentService';
+import { orderService } from '../../api/orderService';
+import { formatPeso } from '../../config/constants';
+import { exportToCsv } from '../../utils/normalizers';
+
+export function PaymentsPage() {
+  const [payments, setPayments] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [loading, setLoading] = useState(true);
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [amount, setAmount] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    Promise.all([
+      paymentService.listPayments({ limit: 50 }),
+      orderService.listOrders({ limit: 50 }),
+    ])
+      .then(([paymentResult, orderResult]) => {
+        if (!active) return;
+        setPayments(paymentResult.payments || []);
+        setOrders(orderResult.orders || []);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message || 'Unable to load payment records.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const balanceOf = (order) => Math.max(0, order.total - (order.amount_paid || 0));
+  const statusOf = (order) => {
+    const balance = balanceOf(order);
+    if (balance <= 0) return 'Paid';
+    return (order.amount_paid || 0) > 0 ? 'Partial' : 'Unpaid';
+  };
+  const tagClass = { Unpaid: 'amber', Partial: 'amber', Paid: 'green' };
+  const openPay = (order) => {
+    setSelectedOrder(order);
+    setAmount('');
+    setPaymentMethod('Cash');
+    setError('');
+    setPaymentOpen(true);
+  };
+
+  const visibleOrders = orders.filter((order) => {
+    const matchesStatus = filter === 'all' || statusOf(order) === filter;
+    const searchText = `${order.order_number || ''} ${order.customerName || ''}`.toLowerCase();
+    return matchesStatus && (!query || searchText.includes(query.toLowerCase()));
+  });
+
+  const recordPayment = async () => {
+    const value = Number(amount);
+    if (!selectedOrder || !Number.isFinite(value) || value <= 0 || value > balanceOf(selectedOrder)) {
+      setError('Enter an amount greater than zero and no more than the remaining balance.');
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+    try {
+      await paymentService.createPayment({
+        order_id: selectedOrder.id,
+        amount_paid: value,
+        payment_method: paymentMethod,
+        payment_date: new Date().toISOString(),
+      });
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to record payment.');
+      setSaving(false);
+      return;
+    }
+
+    setPaymentOpen(false);
+    setNotice('Payment recorded successfully.');
+    try {
+      const [paymentResult, orderResult] = await Promise.all([
+        paymentService.listPayments({ limit: 50 }),
+        orderService.listOrders({ limit: 50 }),
+      ]);
+      setPayments(paymentResult.payments || []);
+      setOrders(orderResult.orders || []);
+    } catch (requestError) {
+      setError(`Payment was recorded, but the latest data could not be refreshed: ${requestError.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="payments-page">
+      <div className="page-head">
+        <div>
+          <h1>Payments</h1>
+          <p className="sub">Record payments and track outstanding balances.</p>
+        </div>
+        <div className="actions">
+          <button
+            className="btn-outline"
+            disabled={!payments.length}
+            onClick={() => exportToCsv('payments.csv', ['Payment', 'Order', 'Amount', 'Method', 'Date', 'Status'], payments.map((payment) => [
+              payment.payment_id || payment.id,
+              payment.order_id?.order_number || payment.order_id,
+              payment.amount,
+              payment.payment_method,
+              payment.payment_date,
+              payment.status,
+            ]))}
+          >
+            Export
+          </button>
+        </div>
+      </div>
+
+      {notice && <p className="form-success" role="status">{notice}</p>}
+      {error && !paymentOpen && <p className="form-error" role="alert">{error}</p>}
+
+      <section className="stats">
+        <article className="card stat"><div><span>Collected</span><b>{formatPeso(payments.reduce((sum, payment) => sum + payment.amount, 0))}</b></div></article>
+        <article className="card stat"><div><span>Fully paid orders</span><b>{orders.filter((order) => statusOf(order) === 'Paid').length}</b></div></article>
+        <article className="card stat"><div><span>Outstanding</span><b>{formatPeso(orders.reduce((sum, order) => sum + balanceOf(order), 0))}</b></div></article>
+      </section>
+
+      <div className="toolbar">
+        <div className="chips">
+          {['all', 'Unpaid', 'Partial', 'Paid'].map((status) => (
+            <button key={status} className={`chip ${filter === status ? 'on' : ''}`} onClick={() => setFilter(status)}>
+              {status === 'all' ? 'All orders' : status}
+            </button>
+          ))}
+        </div>
+        <div className="toolbar-right">
+          <input className="plain" type="search" placeholder="Search order or customer" value={query} onChange={(event) => setQuery(event.target.value)} />
+        </div>
+      </div>
+
+      <section className="card flush">
+        <div className="table-wrap">
+          <table className="roomy">
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Customer</th>
+                <th>Total</th>
+                <th>Paid</th>
+                <th>Balance</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {!loading && visibleOrders.map((order) => {
+                const balance = balanceOf(order);
+                const status = statusOf(order);
+                return (
+                  <tr key={order._id}>
+                    <td>#{order.order_number}</td>
+                    <td>{order.customerName || '–'}</td>
+                    <td>{formatPeso(order.total)}</td>
+                    <td>{formatPeso(order.amount_paid || 0)}</td>
+                    <td>{formatPeso(balance)}</td>
+                    <td><span className={`tag ${tagClass[status] || ''}`}>{status}</span></td>
+                    <td>{balance > 0 ? (
+                      <button className="action-link" onClick={() => openPay(order)}>Record payment</button>
+                    ) : <span>Paid in full</span>}</td>
+                  </tr>
+                );
+              })}
+              {loading && <tr><td colSpan="7">Loading payments…</td></tr>}
+              {!loading && !error && !visibleOrders.length && <tr><td colSpan="7">No matching orders found.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {paymentOpen && selectedOrder && (
+        <div className="modal-overlay" onClick={() => !saving && setPaymentOpen(false)}>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="record-payment-title" onClick={(event) => event.stopPropagation()}>
+            <h3 id="record-payment-title">Record payment</h3>
+            <p>#{selectedOrder.order_number} &bull; {selectedOrder.customerName || 'Customer'}</p>
+            <p>Balance: <strong>{formatPeso(balanceOf(selectedOrder))}</strong></p>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <div className="form-group">
+              <label htmlFor="payment-amount">Amount (₱)</label>
+              <input
+                id="payment-amount"
+                type="number"
+                min="0.01"
+                max={balanceOf(selectedOrder)}
+                step="0.01"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="payment-method">Payment method</label>
+              <select id="payment-method" value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}>
+                <option>Cash</option>
+                <option>GCash</option>
+                <option>Bank transfer</option>
+              </select>
+            </div>
+            <div className="modal-actions">
+              <button className="btn-outline" disabled={saving} onClick={() => setPaymentOpen(false)}>Cancel</button>
+              <button className="btn" disabled={saving || !amount} onClick={recordPayment}>
+                {saving ? 'Saving…' : 'Record payment'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
