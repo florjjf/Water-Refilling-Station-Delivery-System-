@@ -25,11 +25,19 @@ export const orderService = {
   async cancelOrder(id, reason) {
     return normalizeOrder(await apiClient.post(`/orders/${encodeURIComponent(id)}/cancel`, { reason }));
   },
-  async verifyQr(qrToken, confirmDelivery = false) {
-    const res = await apiClient.post('/orders/verify-qr', {
-      qr_token: qrToken,
-      confirm_delivery: confirmDelivery,
-    });
+  async getOrderByQr(token) {
+    const res = await apiClient.get(`/orders/qr/${encodeURIComponent(token)}`);
+    return {
+      ...res,
+      order: normalizeOrder(res.order),
+    };
+  },
+  async verifyQr(qrToken, options = {}) {
+    const payload =
+      typeof options === 'boolean'
+        ? { qr_token: qrToken, action: options ? 'Delivered' : 'Delivered' }
+        : { qr_token: qrToken, action: options.action || 'Delivered', notes: options.notes || '' };
+    const res = await apiClient.post('/orders/verify-qr', payload);
     return {
       ...res,
       order: normalizeOrder(res.order),

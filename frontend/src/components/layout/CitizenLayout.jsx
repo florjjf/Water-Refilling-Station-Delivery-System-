@@ -3,6 +3,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { BrandLogo } from '../common/BrandLogo';
 import { Icon } from '../common/Icon';
 import { NotificationBell } from '../common/NotificationBell';
+import { ThemeToggle } from '../common/ThemeToggle';
 
 export function CitizenLayout() {
   const { user, logout } = useAuth();
@@ -30,6 +31,7 @@ export function CitizenLayout() {
         </nav>
 
         <div className="topbar-actions">
+          <ThemeToggle />
           <NotificationBell />
           <div className="portal-user-chip">
             <div className="avatar avatar-sm">{user?.full_name?.charAt(0)?.toUpperCase() || 'C'}</div>

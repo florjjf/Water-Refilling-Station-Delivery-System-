@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { orderService } from '../../api/orderService';
 import { formatPeso } from '../../config/constants';
+import { formatFullDateTime } from '../../utils/normalizers';
 import { EmptyState, LoadingState, Modal, StatusTag } from '../../components/common/UI';
 import { OrderQrCode } from '../../components/common/OrderQrCode';
 import { Icon } from '../../components/common/Icon';
@@ -66,7 +67,9 @@ export function CitizenOrdersPage() {
                 </tr>
               </thead>
               <tbody>
-                {orders.map((o) => (
+                {[...orders]
+                  .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
+                  .map((o) => (
                   <tr key={o.id}>
                     <td>
                       <strong>#{o.orderNumber}</strong>
@@ -76,15 +79,7 @@ export function CitizenOrdersPage() {
                     <td>
                       <StatusTag status={o.status} />
                     </td>
-                    <td>
-                      {o.createdAt
-                        ? new Date(o.createdAt).toLocaleDateString('en-PH', {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                          })
-                        : '–'}
-                    </td>
+                    <td>{formatFullDateTime(o.createdAt)}</td>
                     <td>
                       <button
                         type="button"

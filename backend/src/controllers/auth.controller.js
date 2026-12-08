@@ -1,4 +1,25 @@
+const os = require('os');
 const authService = require('../services/auth.service');
+
+async function getNetworkInfo(req, res) {
+  const interfaces = os.networkInterfaces();
+  const lanIps = [];
+  for (const list of Object.values(interfaces)) {
+    for (const iface of list || []) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        lanIps.push(iface.address);
+      }
+    }
+  }
+  return res.status(200).json({
+    success: true,
+    message: 'Network info retrieved.',
+    data: {
+      lanIps,
+      primaryIp: lanIps[0] || 'localhost',
+    },
+  });
+}
 
 async function getHumanChallenge(req, res) {
   const challenge = authService.getHumanChallenge();
@@ -170,6 +191,7 @@ async function toggleUserActive(req, res, next) {
 }
 
 module.exports = {
+  getNetworkInfo,
   getHumanChallenge,
   login,
   register,

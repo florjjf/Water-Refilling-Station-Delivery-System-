@@ -4,8 +4,11 @@ const envApiUrl = import.meta.env.VITE_API_URL;
 
 function resolveApiBaseUrl() {
   if (typeof window !== 'undefined' && window.location?.hostname) {
-    const hostname = window.location.hostname;
+    const { hostname, port } = window.location;
     const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1';
+    if (port === '5173' && (!envApiUrl || envApiUrl.includes('localhost') || envApiUrl.includes('127.0.0.1'))) {
+      return '/api/v1';
+    }
     if (!isLocalhost) {
       if (envApiUrl && envApiUrl.includes('localhost')) {
         return envApiUrl.replace('localhost', hostname);

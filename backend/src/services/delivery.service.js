@@ -39,8 +39,32 @@ async function getDelivery(deliveryId) {
   return delivery;
 }
 
+async function assertRiderIsActive(riderId) {
+  if (!riderId) return;
+  const sb = getSupabase();
+  const { data: rider, error } = await sb
+    .from('riders')
+    .select('rider_id, name, is_active')
+    .eq('rider_id', riderId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!rider) {
+    const err = new Error('Selected rider does not exist.');
+    err.statusCode = 404;
+    throw err;
+  }
+  if (rider.is_active === false) {
+    const err = new Error(`Rider ${rider.name} is currently Inactive. Please select an Active rider.`);
+    err.statusCode = 400;
+    throw err;
+  }
+}
+
 async function updateDelivery(deliveryId, data) {
   const payload = { ...data };
+  if (payload.rider_id) {
+    await assertRiderIsActive(payload.rider_id);
+  }
   if (payload.rider_id && payload.delivery_status === 'Pending') {
     payload.delivery_status = 'Assigned';
   }
@@ -55,6 +79,9 @@ async function updateDelivery(deliveryId, data) {
 }
 
 async function assignRider(deliveryId, riderId) {
+  if (riderId) {
+    await assertRiderIsActive(riderId);
+  }
   const sb = getSupabase();
   const { data: delivery, error } = await sb
     .from('deliveries')

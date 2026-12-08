@@ -1,5 +1,39 @@
 export { getRoleHomePath } from '../config/constants';
 
+export function formatPhoneInput(value) {
+  const raw = String(value || '');
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+
+  if (raw.trim().startsWith('+') || digits.startsWith('63')) {
+    const trimmed = digits.slice(0, 12);
+    const p1 = trimmed.slice(0, 2);
+    const p2 = trimmed.slice(2, 5);
+    const p3 = trimmed.slice(5, 8);
+    const p4 = trimmed.slice(8, 12);
+    return ['+' + p1, p2, p3, p4].filter(Boolean).join(' ').trim();
+  }
+
+  const trimmed = digits.slice(0, 11);
+  const p1 = trimmed.slice(0, 4);
+  const p2 = trimmed.slice(4, 7);
+  const p3 = trimmed.slice(7, 11);
+  return [p1, p2, p3].filter(Boolean).join(' ');
+}
+
+export function formatFullDateTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 export function normalizeOrder(o) {
   if (!o) return null;
   const id = o._id || o.order_id || o.id;
@@ -57,6 +91,12 @@ export function normalizeDelivery(d) {
   const riderObj = d.rider_id && typeof d.rider_id === 'object' ? d.rider_id : d.riders;
   const deliveryNumber = d.delivery_number || `DEL-${String(id || '').slice(0, 6)}`;
   const status = d.status || d.delivery_status || 'Pending';
+  const rawScheduled = d.scheduled_time || d.delivery_date;
+  const isDateOnly =
+    typeof rawScheduled === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawScheduled.trim());
+  const scheduledTime = isDateOnly
+    ? d.created_at || orderObj?.order_date || rawScheduled
+    : rawScheduled || d.created_at || orderObj?.order_date || null;
 
   return {
     ...d,
@@ -73,8 +113,8 @@ export function normalizeDelivery(d) {
     riderName: riderObj?.full_name || riderObj?.name || '',
     riderId: riderObj?._id || riderObj?.rider_id || (typeof d.rider_id !== 'object' ? d.rider_id : ''),
     routeName: d.route_name || riderObj?.assigned_route || '—',
-    scheduledTime: d.scheduled_time || d.delivery_date || d.created_at || null,
-    scheduled_time: d.scheduled_time || d.delivery_date || d.created_at || null,
+    scheduledTime,
+    scheduled_time: scheduledTime,
     status,
     delivery_status: status,
   };
@@ -156,7 +196,7 @@ export function normalizeRider(r) {
     full_name: fullName,
     username: r.username || r.plate_number || `rider-${String(id || '').slice(0, 4)}`,
     phone: r.phone || r.contact_number || '—',
-    status: active ? 'On duty' : 'Off duty',
+    status: active ? 'Active' : 'Inactive',
     isActive: active,
     is_active: active,
   };

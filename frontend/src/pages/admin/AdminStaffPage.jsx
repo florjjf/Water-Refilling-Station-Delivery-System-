@@ -5,6 +5,7 @@ import { riderService } from '../../api/riderService';
 import { ROLES } from '../../config/constants';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
+import { formatPhoneInput } from '../../utils/normalizers';
 import { EmptyState, LoadingState, Modal, StatusTag } from '../../components/common/UI';
 import { Icon } from '../../components/common/Icon';
 
@@ -341,7 +342,7 @@ export function AdminStaffPage() {
                 type="tel"
                 placeholder="0917 000 0000"
                 value={createForm.contact_number}
-                onChange={(e) => setCreateForm({ ...createForm, contact_number: e.target.value })}
+                onChange={(e) => setCreateForm({ ...createForm, contact_number: formatPhoneInput(e.target.value) })}
               />
             </div>
           )}

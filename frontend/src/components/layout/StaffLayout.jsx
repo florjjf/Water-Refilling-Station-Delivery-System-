@@ -5,6 +5,8 @@ import { ROLES } from '../../config/constants';
 import { BrandLogo } from '../common/BrandLogo';
 import { Icon } from '../common/Icon';
 import { NotificationBell } from '../common/NotificationBell';
+import { MultiDeviceFunnelModal } from '../common/MultiDeviceFunnelModal';
+import { ThemeToggle } from '../common/ThemeToggle';
 
 const SIDEBAR_ITEMS = [
   { path: '/staff/dashboard', label: 'Overview', icon: 'layout-grid', roles: ['owner', 'staff'] },
@@ -23,6 +25,7 @@ const SIDEBAR_ITEMS = [
 export function StaffLayout() {
   const { user, logout, hasRole } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [funnelOpen, setFunnelOpen] = useState(false);
   const location = useLocation();
 
   const canAccess = (item) => {
@@ -123,10 +126,20 @@ export function StaffLayout() {
             </div>
           </div>
           <div className="topbar-actions">
+            <button
+              type="button"
+              className="btn-outline btn-sm"
+              onClick={() => setFunnelOpen(true)}
+              title="Test multiple users across devices or tabs"
+            >
+              <Icon name="qr-code" size={15} />
+              <span>Multi-Device</span>
+            </button>
             <Link to="/staff/orders/new" className="btn btn-sm topbar-cta">
               <Icon name="plus" size={15} />
               <span>New Order</span>
             </Link>
+            <ThemeToggle />
             <NotificationBell />
             <span className="role-pill">{user?.role}</span>
             <button type="button" className="btn-logout" onClick={logout}>
@@ -140,6 +153,7 @@ export function StaffLayout() {
           <Outlet />
         </main>
       </div>
+      <MultiDeviceFunnelModal open={funnelOpen} onClose={() => setFunnelOpen(false)} />
     </div>
   );
 }

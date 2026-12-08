@@ -13,7 +13,11 @@ export function OrderQrCode({ qrToken, orderNumber, qrVerifiedAt, compact = fals
       setDataUrl('');
       return;
     }
-    QRCode.toDataURL(qrToken, {
+    const scanUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/rider/scan/${encodeURIComponent(qrToken)}`
+        : qrToken;
+    QRCode.toDataURL(scanUrl, {
       width: compact ? 140 : 210,
       margin: 2,
       color: { dark: '#0b1526', light: '#ffffff' },

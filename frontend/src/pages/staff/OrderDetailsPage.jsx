@@ -1,10 +1,14 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { orderService } from '../../api/orderService';
+import { useAuth } from '../../hooks/useAuth';
 import { formatPeso } from '../../config/constants';
+import { formatFullDateTime } from '../../utils/normalizers';
+import { exportFormalPdf } from '../../utils/pdfExport';
 import { OrderQrCode } from '../../components/common/OrderQrCode';
 
 export function OrderDetailsPage() {
+  const { user } = useAuth();
   const { id } = useParams();
   const location = useLocation();
   const basePath = location.pathname.startsWith('/admin') ? '/admin' : '/staff';
@@ -60,10 +64,52 @@ export function OrderDetailsPage() {
       <div className="page-head">
         <div>
           <h1>Order #{order.order_number}</h1>
-          <p className="sub">{order.customerName} &bull; {order.created_at ? new Date(order.created_at).toLocaleString() : 'Date unavailable'}</p>
+          <p className="sub">{order.customerName} &bull; {formatFullDateTime(order.created_at)}</p>
         </div>
         <div className="actions">
           <Link to={`${basePath}/orders`} className="btn-outline">Back to orders</Link>
+          <button
+            type="button"
+            className="btn-outline"
+            onClick={() =>
+              exportFormalPdf({
+                filename: `receipt-${order.order_number}.pdf`,
+                title: `Official Order Receipt #${order.order_number}`,
+                period: formatFullDateTime(order.created_at),
+                preparedBy: user?.full_name || user?.email || 'Station Staff',
+                metaLines: [
+                  `Customer: ${order.customerName}${order.customerPhone ? ` (${order.customerPhone})` : ''}`,
+                  `Order Status: ${order.status}  |  Payment Status: ${order.paymentStatus}`,
+                ],
+                columns: ['Item', 'Size', 'Qty', 'Unit Price', 'Line Total'],
+                rows:
+                  order.items && order.items.length > 0
+                    ? order.items.map((item) => [
+                        item.gallon_type || item.name || 'Water Refill',
+                        item.size || '5-Gallon',
+                        String(item.quantity || 0),
+                        formatPeso(item.unit_price || item.price || 0),
+                        formatPeso(Number(item.quantity || 0) * Number(item.unit_price || item.price || 0)),
+                      ])
+                    : [
+                        [
+                          'Water Refill Order',
+                          '5-Gallon',
+                          String(order.totalGallons || 0),
+                          order.totalGallons ? formatPeso(order.total / order.totalGallons) : formatPeso(order.total),
+                          formatPeso(order.total),
+                        ],
+                      ],
+                totals: [
+                  { label: 'Order Total', value: formatPeso(order.total) },
+                  { label: 'Amount Paid', value: formatPeso(order.amountPaid) },
+                  { label: 'Remaining Balance', value: formatPeso(order.balance) },
+                ],
+              })
+            }
+          >
+            Receipt PDF
+          </button>
           {canCancel && <button className="btn-outline" onClick={() => setCancelOpen(true)}>Cancel order</button>}
         </div>
       </div>

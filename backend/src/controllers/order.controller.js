@@ -108,22 +108,31 @@ async function getOrderStats(req, res, next) {
   }
 }
 
-async function verifyOrderQr(req, res, next) {
+async function getOrderByQr(req, res, next) {
   try {
-    const { qr_token, confirm_delivery } = req.body;
-    const canConfirm = [ROLES.OWNER, ROLES.STAFF, ROLES.RIDER].includes(req.user.role);
-    const result = await orderService.verifyOrderQr(qr_token, {
-      confirmDelivery: Boolean(confirm_delivery),
-      canConfirm,
-    });
-    if (req.user.role === ROLES.CUSTOMER && String(result.order.customer_id) !== String(req.user.customer_id)) {
-      return res.status(403).json({ success: false, message: 'This QR code belongs to another customer order.', data: null });
-    }
+    const result = await orderService.getOrderByQr(req.params.token, req.user);
     return res.status(200).json({
       success: true,
-      message: result.deliveryConfirmed
-        ? 'QR verified and delivery marked as Delivered.'
-        : 'Order QR code verified.',
+      message: 'Order QR retrieved.',
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function verifyOrderQr(req, res, next) {
+  try {
+    const { qr_token, action, confirm_delivery, notes } = req.body;
+    const resolvedAction = action || (confirm_delivery ? 'Delivered' : 'Delivered');
+    const result = await orderService.verifyOrderQr(qr_token, {
+      action: resolvedAction,
+      notes,
+      user: req.user,
+    });
+    return res.status(200).json({
+      success: true,
+      message: `Order #${result.order.order_number} marked as ${result.action} by ${result.verifiedByRiderName}.`,
       data: result,
     });
   } catch (error) {
@@ -137,6 +146,7 @@ module.exports = {
   getOrder,
   updateOrder,
   cancelOrder,
+  getOrderByQr,
   verifyOrderQr,
   getOrderStats,
 };

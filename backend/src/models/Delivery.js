@@ -14,7 +14,10 @@ async function list({ page = 1, limit = 10, status, search, riderId }) {
   if (search) q = q.ilike('delivery_date', `%${search}%`);
   if (riderId) q = q.eq('rider_id', riderId);
 
-  const { data, error, count } = await q.order('delivery_date', { ascending: false }).range(offset, offset + safeLimit - 1);
+  const { data, error, count } = await q
+    .order('created_at', { ascending: false })
+    .order('delivery_id', { ascending: false })
+    .range(offset, offset + safeLimit - 1);
   if (error) throw error;
   return { deliveries: data || [], pagination: { total: count || 0, page: safePage, limit: safeLimit, total_pages: Math.ceil((count || 0) / safeLimit) || 1 } };
 }

@@ -3,7 +3,8 @@ import { riderService } from '../../api/riderService';
 import { AuthContext } from '../../contexts/AuthContext';
 import { useToast } from '../../hooks/useToast';
 import { ROLES } from '../../config/constants';
-import { exportToCsv } from '../../utils/normalizers';
+import { exportFormalPdf, formatPdfDateTime } from '../../utils/pdfExport';
+import { formatPhoneInput } from '../../utils/normalizers';
 import { EmptyState, LoadingState, Modal, StatusTag } from '../../components/common/UI';
 import { Icon } from '../../components/common/Icon';
 
@@ -143,15 +144,22 @@ export function RidersPage() {
             className="btn-outline"
             disabled={!riders.length}
             onClick={() =>
-              exportToCsv(
-                'riders.csv',
-                ['Rider', 'Contact', 'Status'],
-                riders.map((r) => [r.fullName, r.phone, r.status])
-              )
+              exportFormalPdf({
+                filename: 'riders-report.pdf',
+                title: 'Delivery Riders Roster',
+                period: `As of ${formatPdfDateTime()}`,
+                preparedBy: user?.full_name || user?.email || 'Station Staff',
+                columns: ['Rider Name', 'Username', 'Contact', 'Status'],
+                rows: riders.map((r) => [r.fullName, r.username, r.phone, r.status]),
+                totals: [
+                  { label: 'Total Riders', value: String(riders.length) },
+                  { label: 'Active Riders', value: String(riders.filter((r) => r.isActive).length) },
+                ],
+              })
             }
           >
             <Icon name="download" size={16} />
-            <span>Export</span>
+            <span>Export PDF</span>
           </button>
           {canManage && (
             <button type="button" className="btn" onClick={openCreate}>
@@ -331,7 +339,7 @@ export function RidersPage() {
               type="tel"
               placeholder="e.g. 0917 555 0100"
               value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              onChange={(e) => setForm({ ...form, phone: formatPhoneInput(e.target.value) })}
             />
           </div>
           <div className="form-group">
@@ -340,8 +348,8 @@ export function RidersPage() {
               value={form.isActive ? 'active' : 'inactive'}
               onChange={(e) => setForm({ ...form, isActive: e.target.value === 'active' })}
             >
-              <option value="active">On duty</option>
-              <option value="inactive">Off duty</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
             </select>
           </div>
           <div className="modal-actions">

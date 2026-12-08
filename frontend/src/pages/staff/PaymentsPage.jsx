@@ -1,10 +1,13 @@
 import { useState, useEffect } from 'react';
 import { paymentService } from '../../api/paymentService';
 import { orderService } from '../../api/orderService';
+import { useAuth } from '../../hooks/useAuth';
 import { formatPeso } from '../../config/constants';
-import { exportToCsv } from '../../utils/normalizers';
+import { formatFullDateTime } from '../../utils/normalizers';
+import { exportFormalPdf, formatPdfDateTime } from '../../utils/pdfExport';
 
 export function PaymentsPage() {
+  const { user } = useAuth();
   const [payments, setPayments] = useState([]);
   const [orders, setOrders] = useState([]);
   const [query, setQuery] = useState('');
@@ -110,16 +113,36 @@ export function PaymentsPage() {
           <button
             className="btn-outline"
             disabled={!payments.length}
-            onClick={() => exportToCsv('payments.csv', ['Payment', 'Order', 'Amount', 'Method', 'Date', 'Status'], payments.map((payment) => [
-              payment.payment_id || payment.id,
-              payment.order_id?.order_number || payment.order_id,
-              payment.amount,
-              payment.payment_method,
-              payment.payment_date,
-              payment.status,
-            ]))}
+            onClick={() =>
+              exportFormalPdf({
+                filename: 'payments-report.pdf',
+                title: 'Payments & Collections Report',
+                period: `As of ${formatPdfDateTime()}`,
+                preparedBy: user?.full_name || user?.email || 'Station Staff',
+                columns: ['Payment #', 'Order', 'Amount', 'Method', 'Date', 'Status'],
+                rows: payments.map((payment) => [
+                  String(payment.payment_id || payment.id),
+                  `#${payment.order_id?.order_number || payment.order_id}`,
+                  formatPeso(payment.amount),
+                  payment.payment_method || 'Cash',
+                  formatFullDateTime(payment.payment_date),
+                  payment.status,
+                ]),
+                totals: [
+                  { label: 'Total Payments Recorded', value: String(payments.length) },
+                  {
+                    label: 'Total Collected',
+                    value: formatPeso(payments.reduce((sum, p) => sum + Number(p.amount || 0), 0)),
+                  },
+                  {
+                    label: 'Total Outstanding',
+                    value: formatPeso(orders.reduce((sum, o) => sum + balanceOf(o), 0)),
+                  },
+                ],
+              })
+            }
           >
-            Export
+            Export PDF
           </button>
         </div>
       </div>
@@ -173,8 +196,67 @@ export function PaymentsPage() {
                     <td>{formatPeso(balance)}</td>
                     <td><span className={`tag ${tagClass[status] || ''}`}>{status}</span></td>
                     <td>{balance > 0 ? (
-                      <button className="action-link" onClick={() => openPay(order)}>Record payment</button>
-                    ) : <span>Paid in full</span>}</td>
+                      <div className="row-actions">
+                        <button className="action-link" onClick={() => openPay(order)}>Record payment</button>
+                        <button
+                          className="action-link"
+                          onClick={() =>
+                            exportFormalPdf({
+                              filename: `receipt-${order.order_number}.pdf`,
+                              title: `Official Receipt #${order.order_number}`,
+                              period: formatFullDateTime(order.created_at),
+                              preparedBy: user?.full_name || user?.email || 'Station Staff',
+                              metaLines: [`Customer: ${order.customerName || 'Customer'}`],
+                              columns: ['Order #', 'Total', 'Amount Paid', 'Balance', 'Status'],
+                              rows: [
+                                [
+                                  `#${order.order_number}`,
+                                  formatPeso(order.total),
+                                  formatPeso(order.amount_paid || 0),
+                                  formatPeso(balance),
+                                  status,
+                                ],
+                              ],
+                              totals: [
+                                { label: 'Amount Paid', value: formatPeso(order.amount_paid || 0) },
+                                { label: 'Remaining Balance', value: formatPeso(balance) },
+                              ],
+                            })
+                          }
+                        >
+                          Receipt PDF
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        className="action-link"
+                        onClick={() =>
+                          exportFormalPdf({
+                            filename: `receipt-${order.order_number}.pdf`,
+                            title: `Official Receipt #${order.order_number}`,
+                            period: formatFullDateTime(order.created_at),
+                            preparedBy: user?.full_name || user?.email || 'Station Staff',
+                            metaLines: [`Customer: ${order.customerName || 'Customer'}`],
+                            columns: ['Order #', 'Total', 'Amount Paid', 'Balance', 'Status'],
+                            rows: [
+                              [
+                                `#${order.order_number}`,
+                                formatPeso(order.total),
+                                formatPeso(order.amount_paid || 0),
+                                formatPeso(0),
+                                'Paid',
+                              ],
+                            ],
+                            totals: [
+                              { label: 'Total Paid', value: formatPeso(order.amount_paid || order.total) },
+                              { label: 'Remaining Balance', value: formatPeso(0) },
+                            ],
+                          })
+                        }
+                      >
+                        Receipt PDF
+                      </button>
+                    )}</td>
                   </tr>
                 );
               })}

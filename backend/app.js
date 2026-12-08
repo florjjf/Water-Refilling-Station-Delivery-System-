@@ -18,6 +18,15 @@ app.use(
     crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
   })
 );
+function isPrivateLanHost(hostname) {
+  if (['localhost', '127.0.0.1'].includes(hostname)) return true;
+  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname)) return true;
+  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname)) return true;
+  const match172 = hostname.match(/^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
+  if (match172 && Number(match172[1]) >= 16 && Number(match172[1]) <= 31) return true;
+  return false;
+}
+
 app.use(cors({
   origin(origin, callback) {
     if (!origin || origin === config.frontendUrl) {
@@ -27,10 +36,7 @@ app.use(cors({
     if (config.isDevelopment) {
       try {
         const parsedOrigin = new URL(origin);
-        if (
-          parsedOrigin.protocol === 'http:' &&
-          ['localhost', '127.0.0.1'].includes(parsedOrigin.hostname)
-        ) {
+        if (parsedOrigin.protocol === 'http:' && isPrivateLanHost(parsedOrigin.hostname)) {
           return callback(null, true);
         }
       } catch {

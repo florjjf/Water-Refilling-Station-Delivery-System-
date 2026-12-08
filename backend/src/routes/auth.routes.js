@@ -4,6 +4,7 @@ const authController = require('../controllers/auth.controller');
 const { authenticate, authorize } = require('../middlewares/auth.middleware');
 const { ROLES } = require('../config/constants');
 
+router.get('/network-info', authController.getNetworkInfo);
 router.get('/human-challenge', authController.getHumanChallenge);
 router.post('/login', authController.login);
 router.post('/register', authController.register);

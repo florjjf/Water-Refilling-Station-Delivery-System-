@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { deliveryService } from '../../api/deliveryService';
 import { useToast } from '../../hooks/useToast';
+import { formatFullDateTime } from '../../utils/normalizers';
 import { EmptyState, LoadingState, StatusTag } from '../../components/common/UI';
-import { QrVerifyModal } from '../../components/common/QrVerifyModal';
 import { Icon } from '../../components/common/Icon';
 
 export function RiderDeliveriesPage() {
@@ -12,7 +13,6 @@ export function RiderDeliveriesPage() {
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState(null);
   const [error, setError] = useState('');
-  const [qrModalOpen, setQrModalOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -52,42 +52,28 @@ export function RiderDeliveriesPage() {
     }
   };
 
-  const visibleDeliveries = deliveries.filter(
-    (d) => filter === 'all' || d.status === filter
-  );
+  const visibleDeliveries = [...deliveries]
+    .sort((a, b) => new Date(b.scheduledTime || 0).getTime() - new Date(a.scheduledTime || 0).getTime())
+    .filter((d) => filter === 'all' || d.status === filter);
 
   return (
     <div className="rider-deliveries-page">
       <div className="page-head">
         <div>
           <h1>My deliveries</h1>
-          <p className="sub">View assigned deliveries and update their delivery progress.</p>
+          <p className="sub">View assigned deliveries and scan order QR codes on arrival.</p>
         </div>
         <div className="actions">
-          <button type="button" className="btn" onClick={() => setQrModalOpen(true)}>
+          <Link to="/rider/scan" className="btn">
             <Icon name="qr-code" size={16} />
-            <span>Verify Order QR</span>
-          </button>
+            <span>Scan Order QR</span>
+          </Link>
         </div>
       </div>
 
-      <QrVerifyModal
-        open={qrModalOpen}
-        onClose={() => setQrModalOpen(false)}
-        onVerified={(verifiedOrder) => {
-          setDeliveries((current) =>
-            current.map((d) =>
-              String(d.orderNumber) === String(verifiedOrder.orderNumber)
-                ? { ...d, status: 'Delivered', delivery_status: 'Delivered' }
-                : d
-            )
-          );
-        }}
-      />
-
       <div className="toolbar">
         <div className="chips">
-          {['all', 'Assigned', 'Out for delivery', 'Delivered'].map((status) => (
+          {['all', 'Assigned', 'Out for delivery', 'Delivered', 'Cancelled'].map((status) => (
             <button
               key={status}
               type="button"
@@ -123,7 +109,7 @@ export function RiderDeliveriesPage() {
                   <th>Delivery</th>
                   <th>Customer</th>
                   <th>Address</th>
-                  <th>Scheduled</th>
+                  <th>Date &amp; time</th>
                   <th>Status</th>
                   <th>Action</th>
                 </tr>
@@ -144,11 +130,7 @@ export function RiderDeliveriesPage() {
                       </td>
                       <td>{delivery.customerName}</td>
                       <td>{delivery.customerAddress}</td>
-                      <td>
-                        {delivery.scheduledTime
-                          ? new Date(delivery.scheduledTime).toLocaleString()
-                          : '—'}
-                      </td>
+                      <td>{formatFullDateTime(delivery.scheduledTime)}</td>
                       <td>
                         <StatusTag status={delivery.status} />
                       </td>
@@ -167,7 +149,7 @@ export function RiderDeliveriesPage() {
                               : 'Start delivery'}
                           </button>
                         ) : (
-                          <span style={{ color: 'var(--text-muted)' }}>Completed</span>
+                          <span style={{ color: 'var(--text-muted)' }}>{delivery.status}</span>
                         )}
                       </td>
                     </tr>

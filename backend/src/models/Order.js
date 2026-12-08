@@ -15,7 +15,10 @@ async function list({ page = 1, limit = 10, status, search, customerId }) {
   if (search) q = q.ilike('order_number', `%${search}%`);
   if (customerId) q = q.eq('customer_id', customerId);
 
-  const { data, error, count } = await q.order('order_date', { ascending: false }).range(offset, offset + safeLimit - 1);
+  const { data, error, count } = await q
+    .order('order_date', { ascending: false })
+    .order('order_id', { ascending: false })
+    .range(offset, offset + safeLimit - 1);
   if (error) throw error;
   return { orders: data || [], pagination: { total: count || 0, page: safePage, limit: safeLimit, total_pages: Math.ceil((count || 0) / safeLimit) || 1 } };
 }
@@ -68,9 +71,9 @@ async function sanitizeOrderPayload(data) {
   if (!payload.order_status) {
     payload.order_status = 'Pending';
   }
-  if (!payload.order_date) {
-    payload.order_date = new Date().toISOString();
-  }
+  // Always record the authoritative server timestamp on creation
+  payload.order_date = new Date().toISOString();
+  delete payload.created_at;
 
   return payload;
 }

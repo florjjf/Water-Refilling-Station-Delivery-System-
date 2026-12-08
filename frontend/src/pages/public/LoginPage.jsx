@@ -1,26 +1,44 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { getRoleHomePath } from '../../config/constants';
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { Icon } from '../../components/common/Icon';
 import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
+import { MultiDeviceFunnelModal } from '../../components/common/MultiDeviceFunnelModal';
+import { ThemeToggle } from '../../components/common/ThemeToggle';
 
 const ROLE_PORTALS = [
-  { label: 'Owner', email: 'owner@aguavita.local', desc: 'Admin & full control' },
-  { label: 'Staff', email: 'staff@aguavita.local', desc: 'Orders & dispatch' },
-  { label: 'Rider', email: 'rider@aguavita.local', desc: 'Assigned routes' },
-  { label: 'Customer', email: 'customer@aguavita.local', desc: 'Orders & balance' },
+  { key: 'owner', label: 'Owner', email: 'owner@aguavita.local', desc: 'Admin & full control' },
+  { key: 'staff', label: 'Staff', email: 'staff@aguavita.local', desc: 'Orders & dispatch' },
+  { key: 'rider', label: 'Rider', email: 'rider@aguavita.local', desc: 'Assigned routes' },
+  { key: 'customer', label: 'Customer', email: 'customer@aguavita.local', desc: 'Orders & balance' },
 ];
 
 export function LoginPage() {
+  const [searchParams] = useSearchParams();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [funnelOpen, setFunnelOpen] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { login, googleLogin, sessionExpiredMessage } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const roleParam = (searchParams.get('role') || '').toLowerCase();
+    const match = ROLE_PORTALS.find((p) => p.key === roleParam);
+    if (match) {
+      setIdentifier(match.email);
+    }
+  }, [searchParams]);
+
+  const getPostLoginPath = (role) => {
+    const redirect = searchParams.get('redirect');
+    if (redirect && redirect.startsWith('/')) return redirect;
+    return getRoleHomePath(role);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -32,7 +50,7 @@ export function LoginPage() {
     setLoading(true);
     try {
       const result = await login(identifier.trim(), password);
-      navigate(getRoleHomePath(result.user?.role), { replace: true });
+      navigate(getPostLoginPath(result.user?.role), { replace: true });
     } catch (err) {
       setError(err?.message || 'Invalid credentials. Please try again.');
     } finally {
@@ -45,7 +63,7 @@ export function LoginPage() {
     setLoading(true);
     try {
       const result = await googleLogin(credential);
-      navigate(getRoleHomePath(result.user?.role), { replace: true });
+      navigate(getPostLoginPath(result.user?.role), { replace: true });
     } catch (err) {
       setError(err?.message || 'Google Sign-In failed.');
     } finally {
@@ -103,7 +121,10 @@ export function LoginPage() {
       <section className="login-form">
         <form onSubmit={handleSubmit} noValidate>
           <div className="login-form-header">
-            <h2>Welcome back</h2>
+            <div className="label-row">
+              <h2>Welcome back</h2>
+              <ThemeToggle />
+            </div>
             <p className="sub">Sign in with your account or Google.</p>
           </div>
 
@@ -189,9 +210,18 @@ export function LoginPage() {
           </button>
 
           <div className="portal-quick-switch">
-            <span className="quick-label">
-              Quick-fill portal account (demo password: <code>AguaVita123!</code>):
-            </span>
+            <div className="label-row" style={{ marginBottom: 8 }}>
+              <span className="quick-label" style={{ marginBottom: 0 }}>
+                Quick-fill portal account (<code>AguaVita123!</code>):
+              </span>
+              <button
+                type="button"
+                className="action-link"
+                onClick={() => setFunnelOpen(true)}
+              >
+                <Icon name="qr-code" size={14} /> Multi-Device Funnel
+              </button>
+            </div>
             <div className="quick-chips">
               {ROLE_PORTALS.map((portal) => (
                 <button
@@ -218,6 +248,8 @@ export function LoginPage() {
           </p>
         </form>
       </section>
+
+      <MultiDeviceFunnelModal open={funnelOpen} onClose={() => setFunnelOpen(false)} />
     </div>
   );
 }

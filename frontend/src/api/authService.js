@@ -1,6 +1,9 @@
 import { apiClient } from './apiClient';
 
 export const authService = {
+  async getNetworkInfo() {
+    return apiClient.get('/auth/network-info');
+  },
   async getHumanChallenge() {
     return apiClient.get('/auth/human-challenge');
   },

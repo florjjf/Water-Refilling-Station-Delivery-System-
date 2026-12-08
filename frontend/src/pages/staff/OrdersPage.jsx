@@ -1,10 +1,13 @@
 import { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { orderService } from '../../api/orderService';
+import { useAuth } from '../../hooks/useAuth';
 import { formatPeso } from '../../config/constants';
-import { exportToCsv } from '../../utils/normalizers';
+import { formatFullDateTime } from '../../utils/normalizers';
+import { exportFormalPdf } from '../../utils/pdfExport';
 
 export function OrdersPage() {
+  const { user } = useAuth();
   const { pathname } = useLocation();
   const basePath = pathname.startsWith('/admin') ? '/admin' : '/staff';
   const [orders, setOrders] = useState([]);
@@ -52,19 +55,35 @@ export function OrdersPage() {
         <div className="actions">
           <button
             className="btn-outline"
-            disabled={!orders.length}
-            onClick={() => exportToCsv('orders.csv', ['Order', 'Customer', 'Gallons', 'Total', 'Status', 'Created'], orders.map((o) => [
-              o.order_number,
-              o.customerName,
-              o.totalGallons,
-              o.total,
-              o.status,
-              o.created_at,
-            ]))}
+            disabled={!filtered.length}
+            onClick={() =>
+              exportFormalPdf({
+                filename: 'orders-report.pdf',
+                title: 'Orders Summary Report',
+                period: `Filter: ${filter === 'all' ? 'All Orders' : filter}`,
+                preparedBy: user?.full_name || user?.email || 'Station Staff',
+                columns: ['Order #', 'Customer', 'Gallons', 'Total', 'Status', 'Created'],
+                rows: filtered.map((o) => [
+                  `#${o.order_number}`,
+                  o.customerName,
+                  String(o.totalGallons),
+                  formatPeso(o.total),
+                  o.status,
+                  formatFullDateTime(o.created_at),
+                ]),
+                totals: [
+                  { label: 'Total Orders', value: String(filtered.length) },
+                  {
+                    label: 'Total Amount',
+                    value: formatPeso(filtered.reduce((s, o) => s + Number(o.total || 0), 0)),
+                  },
+                ],
+              })
+            }
           >
-            Export
+            Export PDF
           </button>
-          <a href="/staff/orders/new" className="btn">+ New order</a>
+          <Link to="/staff/orders/new" className="btn">+ New order</Link>
         </div>
       </div>
 
@@ -107,13 +126,13 @@ export function OrdersPage() {
                   <td>
                     <strong>#{o.order_number}</strong>
                     <br />
-                    <small>{new Date(o.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>
+                    <small>{formatFullDateTime(o.created_at)}</small>
                   </td>
-                  <td>{o.customer_id?.name || '–'}</td>
+                  <td>{o.customerName || '–'}</td>
                   <td>{o.totalGallons}</td>
                   <td>{formatPeso(o.total)}</td>
                   <td><span className={`tag ${statusTagClass[o.status] || ''}`}>{o.status}</span></td>
-                  <td><a href={`${basePath}/orders/${o._id}`} className="action-link">View order</a></td>
+                  <td><Link to={`${basePath}/orders/${o._id}`} className="action-link">View order</Link></td>
                 </tr>
               ))}
               {loading && <tr><td colSpan="6">Loading orders…</td></tr>}

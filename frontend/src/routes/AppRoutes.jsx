@@ -45,6 +45,7 @@ import { AdminSettingsPage } from '../pages/admin/AdminSettingsPage';
 // Rider pages
 import { RiderDashboardPage } from '../pages/rider/RiderDashboardPage';
 import { RiderDeliveriesPage } from '../pages/rider/RiderDeliveriesPage';
+import { RiderScanPage } from '../pages/rider/RiderScanPage';
 
 export default function AppRoutes() {
   return (
@@ -108,6 +109,8 @@ export default function AppRoutes() {
         <Route index element={<Navigate to="/rider/dashboard" replace />} />
         <Route path="dashboard" element={<RiderDashboardPage />} />
         <Route path="deliveries" element={<RiderDeliveriesPage />} />
+        <Route path="scan" element={<RiderScanPage />} />
+        <Route path="scan/:token" element={<RiderScanPage />} />
       </Route>
 
       {/* Admin portal */}

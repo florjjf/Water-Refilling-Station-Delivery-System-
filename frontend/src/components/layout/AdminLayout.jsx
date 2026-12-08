@@ -4,6 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { BrandLogo } from '../common/BrandLogo';
 import { Icon } from '../common/Icon';
 import { NotificationBell } from '../common/NotificationBell';
+import { ThemeToggle } from '../common/ThemeToggle';
 
 const ADMIN_ITEMS = [
   { path: '/admin/dashboard', label: 'Dashboard', icon: 'layout-grid', end: true },
@@ -115,6 +116,7 @@ export function AdminLayout() {
               <Icon name="layout-grid" size={15} />
               <span>Operations</span>
             </Link>
+            <ThemeToggle />
             <NotificationBell />
             <span className="role-pill">{user?.role}</span>
             <button type="button" className="btn-logout" onClick={logout}>

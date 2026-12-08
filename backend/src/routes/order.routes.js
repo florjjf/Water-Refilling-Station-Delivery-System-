@@ -8,7 +8,8 @@ router.use(authenticate);
 
 router.post('/', authorize([ROLES.OWNER, ROLES.STAFF, ROLES.CUSTOMER]), orderController.createOrder);
 router.get('/', authorize([ROLES.OWNER, ROLES.STAFF, ROLES.CUSTOMER]), orderController.listOrders);
-router.post('/verify-qr', authorize([ROLES.OWNER, ROLES.STAFF, ROLES.RIDER, ROLES.CUSTOMER]), orderController.verifyOrderQr);
+router.get('/qr/:token', authorize([ROLES.RIDER]), orderController.getOrderByQr);
+router.post('/verify-qr', authorize([ROLES.RIDER]), orderController.verifyOrderQr);
 router.get('/stats', authorize([ROLES.OWNER, ROLES.STAFF]), orderController.getOrderStats);
 router.get('/:id', authorize([ROLES.OWNER, ROLES.STAFF, ROLES.CUSTOMER]), orderController.getOrder);
 router.put('/:id', authorize([ROLES.OWNER, ROLES.STAFF]), orderController.updateOrder);

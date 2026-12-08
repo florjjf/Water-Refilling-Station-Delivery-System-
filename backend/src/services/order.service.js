@@ -84,42 +84,134 @@ async function getOrderStats() {
   return Order.getStats();
 }
 
-async function verifyOrderQr(qrToken, { confirmDelivery = false, canConfirm = false } = {}) {
-  const order = await Order.findByQrToken(qrToken);
+function extractQrToken(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return '';
+  if (str.includes('/rider/scan/')) {
+    return str.split('/rider/scan/').pop().split(/[?#]/)[0].trim();
+  }
+  return str;
+}
+
+async function getOrderByQr(qrToken, user) {
+  const token = extractQrToken(qrToken);
+  const order = await Order.findByQrToken(token);
   if (!order) {
     const err = new Error('No order matches this QR verification code.');
     err.statusCode = 404;
     throw err;
   }
 
-  let updatedOrder = order;
-  let deliveryConfirmed = false;
+  const sb = getSupabase();
+  const { data: delivery } = await sb
+    .from('deliveries')
+    .select('*, riders(*)')
+    .eq('order_id', order.order_id)
+    .order('delivery_id', { ascending: false })
+    .limit(1)
+    .maybeSingle();
 
-  if (confirmDelivery && canConfirm && order.order_status !== 'Cancelled') {
-    const sb = getSupabase();
-    const now = new Date().toISOString();
-    const { data: saved, error: oErr } = await sb
-      .from('orders')
-      .update({ order_status: 'Delivered', qr_verified_at: now })
-      .eq('order_id', order.order_id)
-      .select('*, customers(*)')
-      .single();
-    if (oErr) throw oErr;
-    updatedOrder = saved;
-
-    await sb
-      .from('deliveries')
-      .update({ delivery_status: 'Delivered' })
-      .eq('order_id', order.order_id)
-      .neq('delivery_status', 'Cancelled');
-    deliveryConfirmed = true;
+  if (user.role === 'rider') {
+    if (!user.rider_id || !delivery || String(delivery.rider_id) !== String(user.rider_id)) {
+      const err = new Error('Access denied: you are not assigned to this order.');
+      err.statusCode = 403;
+      throw err;
+    }
   }
 
   return {
-    verified: true,
-    deliveryConfirmed,
-    order: updatedOrder,
+    order,
+    delivery: delivery || null,
+    isFinalized: ['Delivered', 'Cancelled'].includes(order.order_status),
   };
 }
 
-module.exports = { createOrder, listOrders, getOrder, updateOrder, cancelOrder, verifyOrderQr, getOrderStats };
+async function verifyOrderQr(qrToken, { action, notes, user } = {}) {
+  const token = extractQrToken(qrToken);
+  const order = await Order.findByQrToken(token);
+  if (!order) {
+    const err = new Error('No order matches this QR verification code.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const sb = getSupabase();
+  const { data: delivery } = await sb
+    .from('deliveries')
+    .select('*, riders(*)')
+    .eq('order_id', order.order_id)
+    .order('delivery_id', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!user || user.role !== 'rider') {
+    const err = new Error('Only the assigned delivery rider can complete or cancel an order via QR scan.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (!user.rider_id || !delivery || String(delivery.rider_id) !== String(user.rider_id)) {
+    const err = new Error('Access denied: this order is not assigned to your rider profile.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (['Delivered', 'Cancelled'].includes(order.order_status)) {
+    const err = new Error(`Order #${order.order_number} is already ${order.order_status} and cannot be changed again.`);
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const nextAction = action === 'Cancelled' ? 'Cancelled' : 'Delivered';
+  const now = new Date().toISOString();
+  const baseUpdate = {
+    order_status: nextAction,
+    qr_verified_at: now,
+  };
+  if (notes) {
+    baseUpdate.notes = order.notes ? `${order.notes} | Rider QR (${nextAction}): ${notes}` : `Rider QR (${nextAction}): ${notes}`;
+  }
+
+  let saved;
+  const { data: withRider, error: fullErr } = await sb
+    .from('orders')
+    .update({
+      ...baseUpdate,
+      qr_verified_by_rider_id: user.rider_id,
+      qr_action: nextAction,
+    })
+    .eq('order_id', order.order_id)
+    .select('*, customers(*)')
+    .single();
+
+  if (fullErr) {
+    // Fallback if optional audit columns haven't been migrated yet
+    const { data: fallbackSaved, error: fallbackErr } = await sb
+      .from('orders')
+      .update(baseUpdate)
+      .eq('order_id', order.order_id)
+      .select('*, customers(*)')
+      .single();
+    if (fallbackErr) throw fallbackErr;
+    saved = fallbackSaved;
+  } else {
+    saved = withRider;
+  }
+
+  await sb
+    .from('deliveries')
+    .update({ delivery_status: nextAction })
+    .eq('order_id', order.order_id);
+
+  return {
+    verified: true,
+    deliveryConfirmed: nextAction === 'Delivered',
+    action: nextAction,
+    verifiedAt: now,
+    verifiedByRiderId: user.rider_id,
+    verifiedByRiderName: user.full_name || delivery?.riders?.name || 'Rider',
+    order: saved,
+  };
+}
+
+module.exports = { createOrder, listOrders, getOrder, updateOrder, cancelOrder, getOrderByQr, verifyOrderQr, getOrderStats };

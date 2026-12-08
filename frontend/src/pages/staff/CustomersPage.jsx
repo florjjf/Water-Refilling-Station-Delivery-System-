@@ -5,7 +5,8 @@ import { depositService } from '../../api/depositService';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { formatPeso, ROLES } from '../../config/constants';
-import { exportToCsv } from '../../utils/normalizers';
+import { exportFormalPdf, formatPdfDateTime } from '../../utils/pdfExport';
+import { formatPhoneInput } from '../../utils/normalizers';
 import { EmptyState, LoadingState, Modal, StatusTag } from '../../components/common/UI';
 import { Icon } from '../../components/common/Icon';
 
@@ -180,23 +181,32 @@ export function CustomersPage() {
             className="btn-outline"
             disabled={!visibleCustomers.length}
             onClick={() =>
-              exportToCsv(
-                'customers.csv',
-                ['Customer', 'Code', 'Phone', 'Address', 'Orders', 'Balance', 'Deposits Held'],
-                visibleCustomers.map((c) => [
+              exportFormalPdf({
+                filename: 'customers-report.pdf',
+                title: 'Customer Directory & Balances Report',
+                period: `As of ${formatPdfDateTime()}`,
+                preparedBy: user?.full_name || user?.email || 'Station Staff',
+                columns: ['Customer', 'Code', 'Phone', 'Orders', 'Deposits', 'Balance'],
+                rows: visibleCustomers.map((c) => [
                   c.name,
                   c.code,
                   c.phone,
-                  c.address,
-                  c.totalOrders,
-                  c.balance,
-                  c.depositsHeld,
-                ])
-              )
+                  String(c.totalOrders),
+                  String(c.depositsHeld),
+                  formatPeso(c.balance),
+                ]),
+                totals: [
+                  { label: 'Total Customers', value: String(visibleCustomers.length) },
+                  {
+                    label: 'Total Outstanding Balance',
+                    value: formatPeso(visibleCustomers.reduce((s, c) => s + Number(c.balance || 0), 0)),
+                  },
+                ],
+              })
             }
           >
             <Icon name="download" size={16} />
-            <span>Export</span>
+            <span>Export PDF</span>
           </button>
           <button type="button" className="btn" onClick={openCreate}>
             <Icon name="plus" size={16} />
@@ -422,7 +432,7 @@ export function CustomersPage() {
               type="tel"
               placeholder="e.g. 0917 123 4567"
               value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              onChange={(e) => setForm({ ...form, phone: formatPhoneInput(e.target.value) })}
             />
           </div>
           <div className="form-group">

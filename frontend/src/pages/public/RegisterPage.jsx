@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { getRoleHomePath } from '../../config/constants';
+import { formatPhoneInput } from '../../utils/normalizers';
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { Icon } from '../../components/common/Icon';
 import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
@@ -124,7 +125,7 @@ export function RegisterPage() {
                 type="tel"
                 placeholder="0917 000 0000"
                 value={form.contact_number}
-                onChange={(e) => setForm({ ...form, contact_number: e.target.value })}
+                onChange={(e) => setForm({ ...form, contact_number: formatPhoneInput(e.target.value) })}
               />
             </div>
             <div className="form-group">

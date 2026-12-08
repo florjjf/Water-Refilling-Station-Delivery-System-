@@ -3,7 +3,7 @@ import { routeService } from '../../api/routeService';
 import { riderService } from '../../api/riderService';
 import { AuthContext } from '../../contexts/AuthContext';
 import { ROLES } from '../../config/constants';
-import { exportToCsv } from '../../utils/normalizers';
+import { exportFormalPdf, formatPdfDateTime } from '../../utils/pdfExport';
 
 export function RoutesPage() {
   const { user } = useContext(AuthContext);
@@ -116,15 +116,25 @@ export function RoutesPage() {
           <button
             className="btn-outline"
             disabled={!routes.length}
-            onClick={() => exportToCsv('routes.csv', ['Route', 'Code', 'Destination', 'Rider', 'Status'], routes.map((route) => [
-              route.name,
-              route.code,
-              route.destination,
-              assignedRiderName(route),
-              route.is_active ? 'Active' : 'Inactive',
-            ]))}
+            onClick={() =>
+              exportFormalPdf({
+                filename: 'routes-report.pdf',
+                title: 'Delivery Routes Report',
+                period: `As of ${formatPdfDateTime()}`,
+                preparedBy: user?.full_name || user?.email || 'Station Staff',
+                columns: ['Route', 'Code', 'Destination', 'Assigned Rider', 'Status'],
+                rows: routes.map((route) => [
+                  route.name,
+                  route.code,
+                  route.destination,
+                  assignedRiderName(route),
+                  route.is_active ? 'Active' : 'Inactive',
+                ]),
+                totals: [{ label: 'Total Routes', value: String(routes.length) }],
+              })
+            }
           >
-            Export
+            Export PDF
           </button>
           {canManage && <button className="btn" onClick={startCreate}>+ New route</button>}
         </div>
