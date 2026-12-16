@@ -8,13 +8,18 @@ async function list({ page = 1, limit = 10, search }) {
   const safeLimit = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
   const offset = (safePage - 1) * safeLimit;
 
-  let q = sb.from(TABLE).select('*', { count: 'exact' });
+  let q = sb.from(TABLE).select('*', { count: 'exact' }).is('deleted_at', null);
 
   if (search) {
     q = q.ilike('name', `%${search}%`);
   }
 
-  const { data, error, count } = await q.order('customer_id', { ascending: true }).range(offset, offset + safeLimit - 1);
+  let { data, error, count } = await q.order('customer_id', { ascending: true }).range(offset, offset + safeLimit - 1);
+  if (error && (error.code === '42703' || String(error.message || '').includes('deleted_at'))) {
+    let fallbackQ = sb.from(TABLE).select('*', { count: 'exact' });
+    if (search) fallbackQ = fallbackQ.ilike('name', `%${search}%`);
+    ({ data, error, count } = await fallbackQ.order('customer_id', { ascending: true }).range(offset, offset + safeLimit - 1));
+  }
   if (error) throw error;
   return { customers: data || [], pagination: { total: count || 0, page: safePage, limit: safeLimit, total_pages: Math.ceil((count || 0) / safeLimit) || 1 } };
 }

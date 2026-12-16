@@ -28,6 +28,7 @@ export function AdminStaffPage() {
     email: '',
     password: '',
     role: ROLES.STAFF,
+    staff_role: 'cashier',
     contact_number: '',
     address: '',
   });
@@ -94,6 +95,7 @@ export function AdminStaffPage() {
       email: '',
       password: '',
       role: ROLES.STAFF,
+      staff_role: 'cashier',
       contact_number: '',
       address: '',
     });
@@ -211,6 +213,11 @@ export function AdminStaffPage() {
                     <tr key={account.id}>
                       <td>
                         <strong>{account.full_name || account.username || account.id}</strong>
+                        {account.role === 'staff' && account.staff_role && (
+                          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                            Staff Role: <strong>{account.staff_role}</strong>
+                          </div>
+                        )}
                       </td>
                       <td>{account.email || '—'}</td>
                       <td>
@@ -335,6 +342,19 @@ export function AdminStaffPage() {
               ))}
             </select>
           </div>
+          {createForm.role === ROLES.STAFF && (
+            <div className="form-group">
+              <label>Staff Sub-Role</label>
+              <select
+                value={createForm.staff_role || 'cashier'}
+                onChange={(e) => setCreateForm({ ...createForm, staff_role: e.target.value })}
+              >
+                <option value="cashier">Cashier (Orders, Customers, Payments)</option>
+                <option value="dispatcher">Dispatcher (Orders, Deliveries, Riders, Routes)</option>
+                <option value="auditor">Auditor (Read-only Audit, Payroll &amp; Reports)</option>
+              </select>
+            </div>
+          )}
           {(createForm.role === ROLES.RIDER || createForm.role === ROLES.CUSTOMER) && (
             <div className="form-group">
               <label>Contact number</label>

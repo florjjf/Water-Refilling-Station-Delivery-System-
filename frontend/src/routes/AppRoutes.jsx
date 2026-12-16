@@ -15,6 +15,9 @@ import { LoginPage } from '../pages/public/LoginPage';
 import { RegisterPage } from '../pages/public/RegisterPage';
 import { ForgotPasswordPage } from '../pages/public/ForgotPasswordPage';
 import { NotFoundPage } from '../pages/public/NotFoundPage';
+import { RoleSelectPage } from '../pages/public/RoleSelectPage';
+import { MarketplacePage } from '../pages/marketplace/MarketplacePage';
+import { OpenStorePage } from '../pages/marketplace/OpenStorePage';
 
 // Staff pages
 import { DashboardPage } from '../pages/staff/DashboardPage';
@@ -30,6 +33,7 @@ import { RidersPage } from '../pages/staff/RidersPage';
 import { RoutesPage } from '../pages/staff/RoutesPage';
 import { ReportsPage } from '../pages/staff/ReportsPage';
 import { SettingsPage } from '../pages/staff/SettingsPage';
+import { PayrollPage } from '../pages/staff/PayrollPage';
 
 // Citizen pages
 import { CitizenDashboardPage } from '../pages/citizen/CitizenDashboardPage';
@@ -57,6 +61,32 @@ export default function AppRoutes() {
         <Route path="/forgot-password" element={<PublicRoute><ForgotPasswordPage /></PublicRoute>} />
       </Route>
 
+      {/* Post-login Role Selector & Shopee-style Marketplace */}
+      <Route
+        path="/role-select"
+        element={
+          <RoleRoute allowedRoles={[ROLES.OWNER, ROLES.STAFF, ROLES.RIDER, ROLES.CUSTOMER]}>
+            <RoleSelectPage />
+          </RoleRoute>
+        }
+      />
+      <Route
+        path="/marketplace"
+        element={
+          <RoleRoute allowedRoles={[ROLES.OWNER, ROLES.STAFF, ROLES.RIDER, ROLES.CUSTOMER]}>
+            <MarketplacePage />
+          </RoleRoute>
+        }
+      />
+      <Route
+        path="/open-store"
+        element={
+          <RoleRoute allowedRoles={[ROLES.OWNER, ROLES.STAFF, ROLES.RIDER, ROLES.CUSTOMER]}>
+            <OpenStorePage />
+          </RoleRoute>
+        }
+      />
+
       {/* Staff portal */}
       <Route
         path="/staff"
@@ -79,6 +109,7 @@ export default function AppRoutes() {
         <Route path="riders" element={<RidersPage />} />
         <Route path="routes" element={<RoutesPage />} />
         <Route path="reports" element={<ReportsPage />} />
+        <Route path="payroll" element={<PayrollPage />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
 
@@ -86,7 +117,7 @@ export default function AppRoutes() {
       <Route
         path="/citizen"
         element={
-          <RoleRoute allowedRoles={[ROLES.CUSTOMER]}>
+          <RoleRoute allowedRoles={[ROLES.CUSTOMER, ROLES.OWNER, ROLES.STAFF, ROLES.RIDER]}>
             <CitizenLayout />
           </RoleRoute>
         }
@@ -128,6 +159,7 @@ export default function AppRoutes() {
         <Route path="customers" element={<AdminCustomersPage />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="orders/:id" element={<OrderDetailsPage />} />
+        <Route path="payroll" element={<PayrollPage />} />
         <Route path="settings" element={<AdminSettingsPage />} />
       </Route>
 

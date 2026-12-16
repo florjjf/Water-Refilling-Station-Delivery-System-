@@ -12,6 +12,8 @@ const paymentRoutes = require('./payment.routes');
 const settingRoutes = require('./setting.routes');
 const reportRoutes = require('./report.routes');
 const notificationRoutes = require('./notification.routes');
+const payrollRoutes = require('./payroll.routes');
+const storeRoutes = require('./store.routes');
 
 router.use('/auth', authRoutes);
 router.use('/customers', customerRoutes);
@@ -25,5 +27,7 @@ router.use('/payments', paymentRoutes);
 router.use('/settings', settingRoutes);
 router.use('/reports', reportRoutes);
 router.use('/notifications', notificationRoutes);
+router.use('/payroll', payrollRoutes);
+router.use('/stores', storeRoutes);
 
 module.exports = router;

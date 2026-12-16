@@ -6,7 +6,7 @@ let transporter = null;
 function getTransporter() {
   if (!config.gmailUser || !config.gmailAppPassword) {
     const err = new Error(
-      'Google email service is not configured. Set GMAIL_USER and GMAIL_APP_PASSWORD in backend/.env.'
+      'Email service is not configured. Set RESEND_API_KEY or GMAIL_USER and GMAIL_APP_PASSWORD.'
     );
     err.statusCode = 503;
     throw err;
@@ -18,18 +18,17 @@ function getTransporter() {
         user: config.gmailUser,
         pass: config.gmailAppPassword,
       },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
     });
   }
   return transporter;
 }
 
-async function sendPasswordResetCodeEmail({ to, fullName, code }) {
-  const mailer = getTransporter();
+function buildPasswordResetEmail({ fullName, code }) {
   const safeName = fullName || 'AguaVita User';
-
-  await mailer.sendMail({
-    from: `"AguaVita Water Station" <${config.gmailUser}>`,
-    to,
+  return {
     subject: 'Your AguaVita 4-Digit Password Reset Code',
     text: `Hello ${safeName},\n\nYour 4-digit password reset verification code is: ${code}\n\nThis code expires in 10 minutes. If you did not request a password reset, you can ignore this email.\n\n- AguaVita Water Refilling Station`,
     html: `
@@ -46,7 +45,49 @@ async function sendPasswordResetCodeEmail({ to, fullName, code }) {
         </p>
       </div>
     `,
+  };
+}
+
+async function sendViaResend({ to, subject, text, html }) {
+  const from = config.resendFromEmail || 'AguaVita Water Station <onboarding@resend.dev>';
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${config.resendApiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ from, to: [to], subject, text, html }),
+    signal: AbortSignal.timeout(15000),
   });
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const err = new Error(body.message || `Failed to send email via Resend (${response.status}).`);
+    err.statusCode = 502;
+    throw err;
+  }
+}
+
+async function sendViaGmail({ to, subject, text, html }) {
+  const mailer = getTransporter();
+  await mailer.sendMail({
+    from: `"AguaVita Water Station" <${config.gmailUser}>`,
+    to,
+    subject,
+    text,
+    html,
+  });
+}
+
+async function sendPasswordResetCodeEmail({ to, fullName, code }) {
+  const email = buildPasswordResetEmail({ fullName, code });
+
+  if (config.resendApiKey) {
+    await sendViaResend({ to, ...email });
+    return;
+  }
+
+  await sendViaGmail({ to, ...email });
 }
 
 module.exports = { sendPasswordResetCodeEmail };

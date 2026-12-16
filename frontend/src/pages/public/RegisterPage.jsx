@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { getRoleHomePath } from '../../config/constants';
 import { formatPhoneInput } from '../../utils/normalizers';
+import { MALAYBALAY_BARANGAYS, getBarangayCoords } from '../../utils/malaybalayLocations';
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { Icon } from '../../components/common/Icon';
 import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
@@ -15,6 +16,7 @@ export function RegisterPage() {
     full_name: '',
     email: '',
     contact_number: '',
+    barangay: 'Barangay 10 (Impalambong)',
     address: '',
     password: '',
   });
@@ -27,8 +29,14 @@ export function RegisterPage() {
     setError('');
     setLoading(true);
     try {
-      const result = await register(form);
-      navigate(getRoleHomePath(result.user?.role), { replace: true });
+      const coords = getBarangayCoords(form.barangay);
+      await register({
+        ...form,
+        address: form.address ? `${form.address}, ${form.barangay}, Malaybalay City` : `${form.barangay}, Malaybalay City`,
+        lat: coords.lat,
+        lng: coords.lng,
+      });
+      navigate('/role-select', { replace: true });
     } catch (err) {
       setError(err?.message || 'Unable to create account.');
     } finally {
@@ -40,8 +48,8 @@ export function RegisterPage() {
     setError('');
     setLoading(true);
     try {
-      const result = await googleLogin(credential);
-      navigate(getRoleHomePath(result.user?.role), { replace: true });
+      await googleLogin(credential);
+      navigate('/role-select', { replace: true });
     } catch (err) {
       setError(err?.message || 'Google Sign-Up failed.');
     } finally {
@@ -116,6 +124,21 @@ export function RegisterPage() {
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
             />
+          </div>
+
+          <div className="form-group">
+            <label>Barangay (Malaybalay City)</label>
+            <select
+              value={form.barangay}
+              onChange={(e) => setForm({ ...form, barangay: e.target.value })}
+              required
+            >
+              {MALAYBALAY_BARANGAYS.map((b) => (
+                <option key={b.name} value={b.name}>
+                  {b.name}, Malaybalay City
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="form-grid" style={{ marginBottom: 0 }}>

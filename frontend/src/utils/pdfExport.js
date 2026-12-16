@@ -469,3 +469,61 @@ export async function exportExecutiveReportPdf({
   applyFooters(doc, palette, generatedLabel, reportId);
   doc.save(filename.endsWith('.pdf') ? filename : `${filename}.pdf`);
 }
+
+export async function exportTransactionReceiptPdf({
+  receiptNumber = '',
+  orderNumber = '',
+  date = new Date(),
+  customerName = 'Walk-in Customer',
+  customerAddress = '',
+  gallonType = 'Purified Water (5-Gallon)',
+  quantity = 1,
+  totalAmount = 0,
+  amountPaid = 0,
+  tenderedAmount = null,
+  changeAmount = 0,
+  paymentMethod = 'Cash',
+  paymentStatus = 'Paid',
+  preparedBy = 'Station Staff',
+} = {}) {
+  const numTotal = Number(totalAmount || 0);
+  const numPaid = Number(amountPaid || 0);
+  const numTendered = tenderedAmount !== null && tenderedAmount !== undefined ? Number(tenderedAmount) : numPaid;
+  const numChange = Number(changeAmount || 0);
+  const balance = Math.max(0, numTotal - numPaid);
+  const rcpId = receiptNumber || `RCP-${orderNumber || Date.now()}`;
+
+  return exportExecutiveReportPdf({
+    filename: `Receipt-${rcpId}.pdf`,
+    eyebrow: 'OFFICIAL TRANSACTION RECEIPT',
+    title: `Official Receipt ${rcpId}`,
+    subtitle: `Order #${orderNumber || 'N/A'}  |  ${formatPdfDateTime(date)}`,
+    reportId: rcpId,
+    period: formatPdfDateTime(date),
+    preparedBy,
+    bannerTitle: `PAYMENT STATUS: ${String(paymentStatus).toUpperCase()}  (${paymentMethod})`,
+    bannerHeadline: `Amount Paid: PHP ${numPaid.toFixed(2)}  |  Change (Sukli): PHP ${numChange.toFixed(2)}`,
+    bannerSub: balance > 0 ? `Remaining Balance: PHP ${balance.toFixed(2)}` : 'Fully Settled',
+    metrics: [
+      { label: 'Customer', displayValue: customerName, sub: customerAddress || 'Registered Customer', percent: 100 },
+      { label: 'Amount Tendered', displayValue: `PHP ${numTendered.toFixed(2)}`, sub: `Method: ${paymentMethod}`, percent: 100 },
+      {
+        label: 'Change Given (Sukli)',
+        displayValue: `PHP ${numChange.toFixed(2)}`,
+        sub: balance > 0 ? `Remaining Balance: PHP ${balance.toFixed(2)}` : 'Fully Settled',
+        percent: numTotal > 0 ? Math.min(100, Math.round((numPaid / numTotal) * 100)) : 100,
+      },
+    ],
+    columns: ['Item / Gallon', 'Qty', 'Order Total', 'Method', 'Paid', 'Change'],
+    rows: [
+      [
+        gallonType,
+        String(quantity),
+        `PHP ${numTotal.toFixed(2)}`,
+        paymentMethod,
+        `PHP ${numPaid.toFixed(2)}`,
+        `PHP ${numChange.toFixed(2)}`,
+      ],
+    ],
+  });
+}

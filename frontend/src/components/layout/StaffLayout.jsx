@@ -19,6 +19,7 @@ const SIDEBAR_ITEMS = [
   { path: '/staff/riders', label: 'Riders', icon: 'bike', roles: ['owner', 'staff'] },
   { path: '/staff/routes', label: 'Routes', icon: 'route', roles: ['owner', 'staff'] },
   { path: '/staff/reports', label: 'Reports', icon: 'bar-chart-3', roles: ['owner', 'staff'] },
+  { path: '/staff/payroll', label: 'Payroll & Shifts', icon: 'credit-card', roles: ['owner', 'staff'] },
   { path: '/staff/settings', label: 'Settings', icon: 'settings', roles: ['owner'] },
 ];
 

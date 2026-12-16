@@ -34,10 +34,10 @@ export function LoginPage() {
     }
   }, [searchParams]);
 
-  const getPostLoginPath = (role) => {
+  const getPostLoginPath = () => {
     const redirect = searchParams.get('redirect');
     if (redirect && redirect.startsWith('/')) return redirect;
-    return getRoleHomePath(role);
+    return '/role-select';
   };
 
   const handleSubmit = async (e) => {
@@ -49,8 +49,8 @@ export function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      const result = await login(identifier.trim(), password);
-      navigate(getPostLoginPath(result.user?.role), { replace: true });
+      await login(identifier.trim(), password);
+      navigate(getPostLoginPath(), { replace: true });
     } catch (err) {
       setError(err?.message || 'Invalid credentials. Please try again.');
     } finally {
@@ -62,8 +62,8 @@ export function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      const result = await googleLogin(credential);
-      navigate(getPostLoginPath(result.user?.role), { replace: true });
+      await googleLogin(credential);
+      navigate(getPostLoginPath(), { replace: true });
     } catch (err) {
       setError(err?.message || 'Google Sign-In failed.');
     } finally {
@@ -209,43 +209,21 @@ export function LoginPage() {
             )}
           </button>
 
-          <div className="portal-quick-switch">
-            <div className="label-row" style={{ marginBottom: 8 }}>
-              <span className="quick-label" style={{ marginBottom: 0 }}>
-                Quick-fill portal account (<code>AguaVita123!</code>):
-              </span>
-              <button
-                type="button"
-                className="action-link"
-                onClick={() => setFunnelOpen(true)}
-              >
-                <Icon name="qr-code" size={14} /> Multi-Device Funnel
-              </button>
-            </div>
-            <div className="quick-chips">
-              {ROLE_PORTALS.map((portal) => (
-                <button
-                  key={portal.label}
-                  type="button"
-                  className={`quick-chip ${identifier === portal.email ? 'active' : ''}`}
-                  onClick={() => {
-                    setIdentifier(portal.email);
-                    setError('');
-                  }}
-                  title={portal.desc}
-                >
-                  {portal.label}
-                </button>
-              ))}
-            </div>
+          <div className="help" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <span>
+              New here?{' '}
+              <Link to="/register" className="link">
+                Create an account
+              </Link>
+            </span>
+            <button
+              type="button"
+              className="action-link"
+              onClick={() => setFunnelOpen(true)}
+            >
+              <Icon name="qr-code" size={14} /> Multi-Device Funnel
+            </button>
           </div>
-
-          <p className="help">
-            New customer?{' '}
-            <Link to="/register" className="link">
-              Create an account
-            </Link>
-          </p>
         </form>
       </section>
 

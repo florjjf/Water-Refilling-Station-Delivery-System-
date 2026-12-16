@@ -9,7 +9,12 @@ async function list({ page = 1, limit = 10, status, search, customerId }) {
   const safeLimit = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
   const offset = (safePage - 1) * safeLimit;
 
-  let q = sb.from(TABLE).select('*, customers(*)', { count: 'exact' });
+  let q = sb
+    .from(TABLE)
+    .select(
+      '*, customers(*), deliveries(*, riders(*)), payments(*)',
+      { count: 'exact' }
+    );
 
   if (status) q = q.eq('order_status', status);
   if (search) q = q.ilike('order_number', `%${search}%`);
@@ -25,7 +30,11 @@ async function list({ page = 1, limit = 10, status, search, customerId }) {
 
 async function findById(id) {
   const sb = getSupabase();
-  const { data, error } = await sb.from(TABLE).select('*, customers(*)').eq('order_id', id).single();
+  const { data, error } = await sb
+    .from(TABLE)
+    .select('*, customers(*), deliveries(*, riders(*)), payments(*)')
+    .eq('order_id', id)
+    .single();
   if (error) throw error;
   return data;
 }

@@ -76,4 +76,26 @@ function authorize(...allowedRoles) {
   };
 }
 
-module.exports = { authenticate, authorize };
+function authorizeStaffRole(...allowedStaffRoles) {
+  const allowed = allowedStaffRoles.flat().map((r) => String(r).toLowerCase());
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ success: false, message: 'Authentication required.', data: null });
+    }
+    if (req.user.role === 'owner') return next();
+    if (req.user.role !== 'staff') return next();
+    const sr = (req.user.staff_role || '').toLowerCase();
+    // Legacy staff without a sub-role retain standard access except auditor-only or owner-only routes
+    if (!sr) return next();
+    if (!allowed.includes(sr)) {
+      return res.status(403).json({
+        success: false,
+        message: `Forbidden: Staff role '${sr}' does not have permission for this action.`,
+        data: null,
+      });
+    }
+    next();
+  };
+}
+
+module.exports = { authenticate, authorize, authorizeStaffRole };

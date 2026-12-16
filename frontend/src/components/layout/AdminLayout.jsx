@@ -11,6 +11,7 @@ const ADMIN_ITEMS = [
   { path: '/admin/staff', label: 'Staff & Roles', icon: 'shield' },
   { path: '/admin/customers', label: 'Customers', icon: 'users' },
   { path: '/admin/orders', label: 'Orders', icon: 'shopping-bag' },
+  { path: '/admin/payroll', label: 'Payroll & Shifts', icon: 'credit-card' },
   { path: '/admin/settings', label: 'System Settings', icon: 'settings' },
 ];
 

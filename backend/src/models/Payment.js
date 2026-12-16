@@ -2,14 +2,17 @@ const { getSupabase } = require('../config/db');
 
 const TABLE = 'payments';
 
-async function list({ page = 1, limit = 10, search }) {
+async function list({ page = 1, limit = 10, search, customerId = null }) {
   const sb = getSupabase();
   const safePage = Math.max(1, parseInt(page, 10) || 1);
   const safeLimit = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
   const offset = (safePage - 1) * safeLimit;
 
-  let q = sb.from(TABLE).select('*, orders(*)', { count: 'exact' });
+  let q = sb.from(TABLE).select('*, orders!inner(*, customers(customer_id, name, contact_number, address))', { count: 'exact' });
 
+  if (customerId) {
+    q = q.eq('orders.customer_id', customerId);
+  }
   if (search) {
     q = q.ilike('payment_status', `%${search}%`);
   }
@@ -21,7 +24,7 @@ async function list({ page = 1, limit = 10, search }) {
 
 async function findById(id) {
   const sb = getSupabase();
-  const { data, error } = await sb.from(TABLE).select('*, orders(*)').eq('payment_id', id).single();
+  const { data, error } = await sb.from(TABLE).select('*, orders(*, customers(customer_id, name, contact_number, address))').eq('payment_id', id).single();
   if (error) throw error;
   return data;
 }

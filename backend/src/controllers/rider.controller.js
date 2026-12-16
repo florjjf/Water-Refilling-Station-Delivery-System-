@@ -78,6 +78,49 @@ async function getRiderStats(req, res, next) {
   }
 }
 
+async function updateMyLocation(req, res, next) {
+  try {
+    const riderId = req.user.rider_id;
+    if (!riderId) {
+      return res.status(400).json({ success: false, message: 'No rider profile linked to this account.', data: null });
+    }
+    const lat = Number(req.body.lat);
+    const lng = Number(req.body.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return res.status(400).json({ success: false, message: 'Valid latitude and longitude are required.', data: null });
+    }
+    const sb = require('../config/db').getSupabase();
+    const { data, error } = await sb
+      .from('riders')
+      .update({
+        current_lat: lat,
+        current_lng: lng,
+        location_updated_at: new Date().toISOString(),
+      })
+      .eq('rider_id', riderId)
+      .select()
+      .single();
+    if (error) throw error;
+    return res.status(200).json({ success: true, message: 'Location updated.', data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function listLiveLocations(req, res, next) {
+  try {
+    const sb = require('../config/db').getSupabase();
+    const { data, error } = await sb
+      .from('riders')
+      .select('*')
+      .order('name', { ascending: true });
+    if (error) throw error;
+    return res.status(200).json({ success: true, message: 'Rider locations retrieved.', data: data || [] });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   createRider,
   listRiders,
@@ -85,4 +128,6 @@ module.exports = {
   updateRider,
   deleteRider,
   getRiderStats,
+  updateMyLocation,
+  listLiveLocations,
 };

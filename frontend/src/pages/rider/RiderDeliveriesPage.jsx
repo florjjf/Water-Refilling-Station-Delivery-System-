@@ -4,6 +4,7 @@ import { deliveryService } from '../../api/deliveryService';
 import { useToast } from '../../hooks/useToast';
 import { formatFullDateTime } from '../../utils/normalizers';
 import { EmptyState, LoadingState, StatusTag } from '../../components/common/UI';
+import { LiveRouteMap } from '../../components/common/LiveRouteMap';
 import { Icon } from '../../components/common/Icon';
 
 export function RiderDeliveriesPage() {
@@ -91,6 +92,11 @@ export function RiderDeliveriesPage() {
           {error}
         </p>
       )}
+
+      <LiveRouteMap
+        deliveries={visibleDeliveries}
+        title="Delivery Locations & Route Map"
+      />
 
       <section className="card flush">
         {loading ? (

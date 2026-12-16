@@ -26,6 +26,8 @@ const config = {
   googleClientId: process.env.GOOGLE_CLIENT_ID?.trim() || '',
   gmailUser: process.env.GMAIL_USER?.trim() || '',
   gmailAppPassword: process.env.GMAIL_APP_PASSWORD?.trim() || '',
+  resendApiKey: process.env.RESEND_API_KEY?.trim() || '',
+  resendFromEmail: process.env.RESEND_FROM_EMAIL?.trim() || '',
 };
 
 function validateConfig() {

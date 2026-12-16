@@ -4,7 +4,7 @@ import { orderService } from '../../api/orderService';
 import { useAuth } from '../../hooks/useAuth';
 import { formatPeso } from '../../config/constants';
 import { formatFullDateTime } from '../../utils/normalizers';
-import { exportFormalPdf, formatPdfDateTime } from '../../utils/pdfExport';
+import { exportFormalPdf, exportTransactionReceiptPdf, formatPdfDateTime } from '../../utils/pdfExport';
 
 export function PaymentsPage() {
   const { user } = useAuth();
@@ -17,6 +17,7 @@ export function PaymentsPage() {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [amount, setAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [allowCredit, setAllowCredit] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -52,8 +53,9 @@ export function PaymentsPage() {
   const tagClass = { Unpaid: 'amber', Partial: 'amber', Paid: 'green' };
   const openPay = (order) => {
     setSelectedOrder(order);
-    setAmount('');
+    setAmount(String(balanceOf(order)));
     setPaymentMethod('Cash');
+    setAllowCredit(false);
     setError('');
     setPaymentOpen(true);
   };
@@ -66,20 +68,32 @@ export function PaymentsPage() {
 
   const recordPayment = async () => {
     const value = Number(amount);
-    if (!selectedOrder || !Number.isFinite(value) || value <= 0 || value > balanceOf(selectedOrder)) {
-      setError('Enter an amount greater than zero and no more than the remaining balance.');
+    const bal = selectedOrder ? balanceOf(selectedOrder) : 0;
+    if (!selectedOrder || !Number.isFinite(value) || value <= 0) {
+      setError('Enter a payment amount greater than zero.');
+      return;
+    }
+    if (value < bal && !allowCredit) {
+      setError('Partial/credit payment requires checking "Allow Partial / Credit Balance".');
       return;
     }
 
     setSaving(true);
     setError('');
     try {
-      await paymentService.createPayment({
+      const created = await paymentService.createPayment({
         order_id: selectedOrder.id,
-        amount_paid: value,
+        tendered_amount: value,
         payment_method: paymentMethod,
+        allow_credit: allowCredit,
         payment_date: new Date().toISOString(),
       });
+      const sukli = Number(created?.change_amount || Math.max(0, value - bal));
+      setNotice(
+        sukli > 0
+          ? `Payment recorded (${paymentMethod}). Change (Sukli): ${formatPeso(sukli)}`
+          : `Payment recorded (${paymentMethod}).`
+      );
     } catch (requestError) {
       setError(requestError.message || 'Unable to record payment.');
       setSaving(false);
@@ -87,7 +101,6 @@ export function PaymentsPage() {
     }
 
     setPaymentOpen(false);
-    setNotice('Payment recorded successfully.');
     try {
       const [paymentResult, orderResult] = await Promise.all([
         paymentService.listPayments({ limit: 50 }),
@@ -275,23 +288,40 @@ export function PaymentsPage() {
             <p>Balance: <strong>{formatPeso(balanceOf(selectedOrder))}</strong></p>
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="form-group">
-              <label htmlFor="payment-amount">Amount (₱)</label>
+              <label htmlFor="payment-amount">Amount Tendered (₱)</label>
               <input
                 id="payment-amount"
                 type="number"
                 min="0.01"
-                max={balanceOf(selectedOrder)}
                 step="0.01"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
               />
+              {Number(amount) > balanceOf(selectedOrder) && (
+                <small style={{ color: 'var(--success)', display: 'block', marginTop: '4px' }}>
+                  Change (Sukli): <strong>{formatPeso(Number(amount) - balanceOf(selectedOrder))}</strong>
+                </small>
+              )}
             </div>
+            {Number(amount) > 0 && Number(amount) < balanceOf(selectedOrder) && (
+              <div className="form-group">
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={allowCredit}
+                    onChange={(e) => setAllowCredit(e.target.checked)}
+                  />
+                  <span>Allow Partial / Credit Balance (remaining {formatPeso(balanceOf(selectedOrder) - Number(amount))})</span>
+                </label>
+              </div>
+            )}
             <div className="form-group">
               <label htmlFor="payment-method">Payment method</label>
               <select id="payment-method" value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}>
-                <option>Cash</option>
-                <option>GCash</option>
-                <option>Bank transfer</option>
+                <option value="Cash">Cash</option>
+                <option value="QR Code">QR Code</option>
+                <option value="GCash">GCash</option>
+                <option value="Bank transfer">Bank transfer</option>
               </select>
             </div>
             <div className="modal-actions">

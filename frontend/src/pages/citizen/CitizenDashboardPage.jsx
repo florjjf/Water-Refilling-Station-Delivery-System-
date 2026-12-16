@@ -6,6 +6,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { formatPeso, GALLON_TYPES } from '../../config/constants';
 import { EmptyState, LoadingState, Modal, StatusTag } from '../../components/common/UI';
+import { LiveRouteMap } from '../../components/common/LiveRouteMap';
 import { Icon } from '../../components/common/Icon';
 
 export function CitizenDashboardPage() {
@@ -139,6 +140,26 @@ export function CitizenDashboardPage() {
           </div>
         </article>
       </section>
+
+      {(() => {
+        const latestActive = orders.find((o) => !['Delivered', 'Cancelled'].includes(o.status)) || orders[0];
+        if (!latestActive) return null;
+        const del = Array.isArray(latestActive.deliveries) ? latestActive.deliveries[0] : latestActive.deliveries;
+        const rider = del?.riders || null;
+        return (
+          <LiveRouteMap
+            rider={rider}
+            destination={{
+              lat: latestActive.delivery_lat,
+              lng: latestActive.delivery_lng,
+              label: `Order #${latestActive.orderNumber}`,
+              address: latestActive.customerAddress || user?.address,
+              status: del?.delivery_status || latestActive.status,
+            }}
+            title={`Live Order Tracking & Arrival ETA (#${latestActive.orderNumber})`}
+          />
+        );
+      })()}
 
       <section className="card flush">
         <div className="card-head">

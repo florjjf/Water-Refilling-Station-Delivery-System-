@@ -163,8 +163,8 @@ async function linkUserProfile(req, res, next) {
 async function updateUserRole(req, res, next) {
   try {
     const { userId } = req.params;
-    const { role } = req.body;
-    const user = await authService.updateUserRole(userId, role, req.user._id);
+    const { role, staff_role } = req.body;
+    const user = await authService.updateUserRole(userId, role, req.user._id, staff_role);
     return res.status(200).json({
       success: true,
       message: 'User role updated successfully.',

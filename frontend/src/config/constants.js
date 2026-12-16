@@ -7,6 +7,12 @@ export const ROLES = {
   CUSTOMER: 'customer',
 };
 
+export const STAFF_ROLES = {
+  CASHIER: 'cashier',
+  DISPATCHER: 'dispatcher',
+  AUDITOR: 'auditor',
+};
+
 export function getRoleHomePath(role) {
   switch (role) {
     case ROLES.OWNER:

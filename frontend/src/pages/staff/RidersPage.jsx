@@ -6,6 +6,7 @@ import { ROLES } from '../../config/constants';
 import { exportFormalPdf, formatPdfDateTime } from '../../utils/pdfExport';
 import { formatPhoneInput } from '../../utils/normalizers';
 import { EmptyState, LoadingState, Modal, StatusTag } from '../../components/common/UI';
+import { LiveRouteMap } from '../../components/common/LiveRouteMap';
 import { Icon } from '../../components/common/Icon';
 
 export function RidersPage() {
@@ -190,6 +191,18 @@ export function RidersPage() {
           </div>
         </article>
       </section>
+
+      <LiveRouteMap
+        riders={riders.map((r) => ({
+          rider_id: r.id,
+          name: r.fullName,
+          is_active: r.isActive,
+          current_lat: r.current_lat,
+          current_lng: r.current_lng,
+          location_updated_at: r.location_updated_at,
+        }))}
+        title="Staff Fleet Map — Track Riders & Current Status"
+      />
 
       <div className="toolbar">
         <div className="toolbar-right">

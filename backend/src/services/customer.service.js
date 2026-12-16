@@ -1,4 +1,5 @@
 const { Customer } = require('../models');
+const { logAudit } = require('../helpers/auditLogger');
 
 async function createCustomer(data) {
   return Customer.create(data);
@@ -28,10 +29,20 @@ async function updateCustomer(customerId, data) {
   return customer;
 }
 
-async function deleteCustomer(customerId) {
+async function deleteCustomer(customerId, actorId = null) {
   const sb = require('../config/db').getSupabase();
-  const { error } = await sb.from('customers').delete().eq('customer_id', customerId);
+  const deletedAt = new Date().toISOString();
+  const { error } = await sb
+    .from('customers')
+    .update({ deleted_at: deletedAt, deleted_by: actorId })
+    .eq('customer_id', customerId);
   if (error) throw error;
+  await logAudit({
+    action: 'CUSTOMER_DELETED',
+    actorId,
+    targetId: customerId,
+    details: { deleted_at: deletedAt, mode: 'soft_delete' },
+  });
 }
 
 module.exports = { createCustomer, listCustomers, getCustomer, updateCustomer, deleteCustomer };

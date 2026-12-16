@@ -57,7 +57,7 @@ async function updateCustomer(req, res, next) {
 
 async function deleteCustomer(req, res, next) {
   try {
-    await customerService.deleteCustomer(req.params.id);
+    await customerService.deleteCustomer(req.params.id, req.user.id || req.user._id);
     return res.status(200).json({
       success: true,
       message: 'Customer deleted successfully.',

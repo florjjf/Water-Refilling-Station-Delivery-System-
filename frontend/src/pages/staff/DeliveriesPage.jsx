@@ -5,6 +5,8 @@ import { useAuth } from '../../hooks/useAuth';
 import { formatFullDateTime } from '../../utils/normalizers';
 import { exportFormalPdf, formatPdfDateTime } from '../../utils/pdfExport';
 import { StatusTag } from '../../components/common/UI';
+import { LiveRouteMap } from '../../components/common/LiveRouteMap';
+import { payrollService } from '../../api/payrollService';
 
 const deliveryStatuses = ['Pending', 'Assigned', 'Out for delivery', 'Delivered', 'Cancelled'];
 
@@ -12,6 +14,7 @@ export function DeliveriesPage() {
   const { user } = useAuth();
   const [deliveries, setDeliveries] = useState([]);
   const [riders, setRiders] = useState([]);
+  const [liveLocations, setLiveLocations] = useState([]);
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -28,11 +31,13 @@ export function DeliveriesPage() {
     Promise.all([
       deliveryService.listDeliveries({ page: 1, limit: 50 }),
       riderService.listRiders({ limit: 50 }),
+      payrollService.listLiveLocations().catch(() => []),
     ])
-      .then(([deliveryResult, riderResult]) => {
+      .then(([deliveryResult, riderResult, locResult]) => {
         if (!active) return;
         setDeliveries(deliveryResult.deliveries || []);
         setRiders(riderResult.riders || []);
+        setLiveLocations(Array.isArray(locResult) ? locResult : []);
       })
       .catch((requestError) => {
         if (active) setError(requestError.message || 'Unable to load deliveries.');
@@ -187,6 +192,8 @@ export function DeliveriesPage() {
           </div>
         </article>
       </section>
+
+      <LiveRouteMap riders={liveLocations} deliveries={deliveries} title="All Active Riders & Delivery Locations Map" />
 
       <div className="toolbar">
         <div className="chips">

@@ -10,7 +10,7 @@ const { sendPasswordResetCodeEmail } = require('../helpers/mailService');
 
 function sanitizeUser(user) {
   const safeUser = {};
-  ['id', '_id', 'full_name', 'username', 'email', 'role', 'customer_id', 'rider_id', 'google_id', 'created_at']
+  ['id', '_id', 'full_name', 'username', 'email', 'role', 'staff_role', 'customer_id', 'rider_id', 'google_id', 'barangay', 'address', 'lat', 'lng', 'created_at']
     .forEach((field) => {
       if (user[field] !== undefined) safeUser[field] = user[field];
     });
@@ -62,7 +62,7 @@ async function login({ email, username, password, challengeToken, challengeAnswe
   };
 }
 
-async function register({ full_name, email, password, contact_number, address }) {
+async function register({ full_name, email, password, contact_number, address, barangay, lat, lng }) {
   const created = await createUser({
     full_name,
     email,
@@ -70,6 +70,9 @@ async function register({ full_name, email, password, contact_number, address })
     role: ROLES.CUSTOMER,
     contact_number,
     address,
+    barangay,
+    lat,
+    lng,
   });
 
   const sb = getSupabase();
@@ -328,18 +331,38 @@ async function createUser({ full_name, email, password, role, contact_number, ad
 
   const passwordHash = await bcrypt.hash(password, config.saltRounds);
 
-  const { data: created, error } = await sb
+  const extraArgs = arguments[0] || {};
+  let { data: created, error } = await sb
     .from('users')
     .insert({
       full_name: full_name.trim(),
       email: normalizedEmail,
       password_hash: passwordHash,
       role,
+      staff_role: role === ROLES.STAFF ? (extraArgs.staff_role || 'cashier') : null,
       customer_id: customerId,
       rider_id: riderId,
+      barangay: extraArgs.barangay || null,
+      address: address || null,
+      lat: extraArgs.lat ?? null,
+      lng: extraArgs.lng ?? null,
     })
     .select()
     .single();
+  if (error && error.code === '42703') {
+    ({ data: created, error } = await sb
+      .from('users')
+      .insert({
+        full_name: full_name.trim(),
+        email: normalizedEmail,
+        password_hash: passwordHash,
+        role,
+        customer_id: customerId,
+        rider_id: riderId,
+      })
+      .select()
+      .single());
+  }
   if (error) throw error;
   return sanitizeUser(created);
 }
@@ -363,7 +386,7 @@ async function listUsers() {
   return (await User.findAll()).map(sanitizeUser);
 }
 
-async function updateUserRole(userId, role, actorId) {
+async function updateUserRole(userId, role, actorId, staffRole = undefined) {
   if (!Object.values(ROLES).includes(role)) {
     const err = new Error('Invalid user role.');
     err.statusCode = 400;
@@ -375,7 +398,16 @@ async function updateUserRole(userId, role, actorId) {
     throw err;
   }
   const sb = getSupabase();
-  const { data: user, error } = await sb.from('users').update({ role }).eq('id', userId).select().single();
+  const updates = { role };
+  if (role === ROLES.STAFF) {
+    updates.staff_role = staffRole || 'cashier';
+  } else {
+    updates.staff_role = null;
+  }
+  let { data: user, error } = await sb.from('users').update(updates).eq('id', userId).select().single();
+  if (error && error.code === '42703') {
+    ({ data: user, error } = await sb.from('users').update({ role }).eq('id', userId).select().single());
+  }
   if (error) throw error;
   return sanitizeUser(user);
 }

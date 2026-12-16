@@ -224,6 +224,7 @@ export function ReportsPage() {
           >
             <option value="7">Last 7 days</option>
             <option value="30">Last 30 days</option>
+            <option value="365">Annual / Yearly (365 days)</option>
           </select>
         </div>
         <div className="control-group">

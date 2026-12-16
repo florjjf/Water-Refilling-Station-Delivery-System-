@@ -16,6 +16,10 @@ export function CitizenLayout() {
         </div>
 
         <nav className="portal-nav" aria-label="Customer navigation">
+          <NavLink to="/marketplace" className={({ isActive }) => (isActive ? 'active' : '')}>
+            <Icon name="droplet" size={16} />
+            <span>Browse Stores</span>
+          </NavLink>
           <NavLink to="/citizen/dashboard" className={({ isActive }) => (isActive ? 'active' : '')}>
             <Icon name="layout-grid" size={16} />
             <span>Overview</span>
@@ -27,6 +31,10 @@ export function CitizenLayout() {
           <NavLink to="/citizen/profile" className={({ isActive }) => (isActive ? 'active' : '')}>
             <Icon name="user" size={16} />
             <span>Profile</span>
+          </NavLink>
+          <NavLink to="/role-select" className={({ isActive }) => (isActive ? 'active' : '')}>
+            <Icon name="users" size={16} />
+            <span>Switch Role</span>
           </NavLink>
         </nav>
 

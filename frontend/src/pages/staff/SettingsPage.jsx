@@ -72,6 +72,15 @@ export function SettingsPage() {
       </div>
       {notice && <p className="form-success" role="status">{notice}</p>}
       {error && !editing && <p className="form-error" role="alert">{error}</p>}
+      <section className="card" style={{ padding: '1rem', marginBottom: '1rem' }}>
+        <h3 style={{ marginTop: 0 }}>Yearly Plan &amp; Payroll Defaults</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
+          <div><small style={{ color: 'var(--text-muted)' }}>Subscription Plan</small><div><strong>AguaVita Yearly Plan (Active)</strong></div></div>
+          <div><small style={{ color: 'var(--text-muted)' }}>Billing Cycle</small><div><strong>Annual / Yearly</strong></div></div>
+          <div><small style={{ color: 'var(--text-muted)' }}>Default Rider Rate</small><div><strong>₱5.00 / gallon</strong></div></div>
+          <div><small style={{ color: 'var(--text-muted)' }}>Payroll Schedule</small><div><strong>Weekly / Monthly</strong></div></div>
+        </div>
+      </section>
       <section className="card flush">
         <div className="table-wrap">
           <table className="roomy">

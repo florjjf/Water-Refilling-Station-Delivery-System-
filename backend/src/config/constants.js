@@ -7,6 +7,12 @@ const ROLES = {
   CUSTOMER: 'customer',
 };
 
+const STAFF_ROLES = {
+  CASHIER: 'cashier',
+  DISPATCHER: 'dispatcher',
+  AUDITOR: 'auditor',
+};
+
 const ORDER_STATUSES = {
   PENDING: 'Pending',
   ASSIGNED: 'Assigned',
@@ -54,6 +60,7 @@ const DEPOSIT_RATE_DEFAULT = 150;
 module.exports = {
   API_PREFIX,
   ROLES,
+  STAFF_ROLES,
   ORDER_STATUSES,
   PAYMENT_STATUSES,
   DELIVERY_STATUSES,
