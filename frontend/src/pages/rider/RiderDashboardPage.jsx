@@ -5,16 +5,20 @@ import { payrollService } from '../../api/payrollService';
 import { formatPeso } from '../../config/constants';
 import { EmptyState, LoadingState, StatusTag } from '../../components/common/UI';
 import { LiveRouteMap } from '../../components/common/LiveRouteMap';
+import { PosPaymentModal } from '../../components/common/PosPaymentModal';
+import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { Icon } from '../../components/common/Icon';
 
 export function RiderDashboardPage() {
+  const { user } = useAuth();
   const { show } = useToast();
   const [deliveries, setDeliveries] = useState([]);
   const [payroll, setPayroll] = useState(null);
   const [period, setPeriod] = useState('weekly');
   const [gpsActive, setGpsActive] = useState(false);
   const [myCoords, setMyCoords] = useState(null);
+  const [posDelivery, setPosDelivery] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const watchRef = useRef(null);
@@ -195,6 +199,7 @@ export function RiderDashboardPage() {
                   <th>Customer</th>
                   <th>Gallons</th>
                   <th>Status</th>
+                  <th>POS / Pay</th>
                 </tr>
               </thead>
               <tbody>
@@ -204,6 +209,16 @@ export function RiderDashboardPage() {
                     <td>{d.customerName}</td>
                     <td>{d.totalGallons || d.orders?.quantity || 0}</td>
                     <td><StatusTag status={d.status} /></td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn-outline"
+                        style={{ padding: '0.3rem 0.65rem', fontSize: '0.82rem' }}
+                        onClick={() => setPosDelivery(d)}
+                      >
+                        POS / Pay
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -211,6 +226,32 @@ export function RiderDashboardPage() {
           </div>
         )}
       </section>
+
+      <PosPaymentModal
+        open={Boolean(posDelivery)}
+        onClose={() => setPosDelivery(null)}
+        isRider
+        delivery={posDelivery}
+        preparedBy={user?.full_name || user?.email || 'Delivery Rider'}
+        order={
+          posDelivery
+            ? {
+                id: posDelivery.order_id?.order_id || posDelivery.order_id?.id || posDelivery.order_id,
+                orderNumber: posDelivery.orderNumber,
+                customerName: posDelivery.customerName,
+                customerAddress: posDelivery.customerAddress,
+                totalGallons: posDelivery.totalGallons || posDelivery.orders?.quantity || 1,
+                total: Number(posDelivery.orders?.total_amount ?? posDelivery.order_id?.total_amount ?? 0),
+                balance: Math.max(
+                  0,
+                  Number(posDelivery.orders?.total_amount ?? posDelivery.order_id?.total_amount ?? 0) -
+                    Number(posDelivery.orders?.amount_paid ?? posDelivery.order_id?.amount_paid ?? 0)
+                ),
+              }
+            : null
+        }
+        onCompleted={() => loadData(period)}
+      />
     </div>
   );
 }

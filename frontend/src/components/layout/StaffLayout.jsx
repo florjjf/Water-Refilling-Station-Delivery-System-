@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import { authService } from '../../api/authService';
 import { ROLES } from '../../config/constants';
 import { BrandLogo } from '../common/BrandLogo';
 import { Icon } from '../common/Icon';
@@ -8,33 +9,51 @@ import { NotificationBell } from '../common/NotificationBell';
 import { MultiDeviceFunnelModal } from '../common/MultiDeviceFunnelModal';
 import { ThemeToggle } from '../common/ThemeToggle';
 
-const SIDEBAR_ITEMS = [
-  { path: '/staff/dashboard', label: 'Overview', icon: 'layout-grid', roles: ['owner', 'staff'] },
-  { path: '/staff/orders', label: 'Orders', icon: 'shopping-bag', roles: ['owner', 'staff'] },
-  { path: '/staff/deliveries', label: 'Deliveries', icon: 'truck', roles: ['owner', 'staff'] },
-  { path: '/staff/customers', label: 'Customers', icon: 'users', roles: ['owner', 'staff'] },
-  { path: '/staff/payments', label: 'Payments', icon: 'credit-card', roles: ['owner', 'staff'] },
-  { path: '/staff/gallons', label: 'Gallons & Stock', icon: 'droplet', roles: ['owner', 'staff'] },
-  { path: '/staff/deposits', label: 'Deposits', icon: 'package', roles: ['owner', 'staff'] },
-  { path: '/staff/riders', label: 'Riders', icon: 'bike', roles: ['owner', 'staff'] },
-  { path: '/staff/routes', label: 'Routes', icon: 'route', roles: ['owner', 'staff'] },
-  { path: '/staff/reports', label: 'Reports', icon: 'bar-chart-3', roles: ['owner', 'staff'] },
-  { path: '/staff/payroll', label: 'Payroll & Shifts', icon: 'credit-card', roles: ['owner', 'staff'] },
-  { path: '/staff/settings', label: 'Settings', icon: 'settings', roles: ['owner'] },
-];
+function buildSidebarItems(portalPrefix) {
+  const base = portalPrefix || '/staff';
+  const items = [
+    { path: `${base}/dashboard`, label: 'Overview', icon: 'layout-grid' },
+    { path: `${base}/orders`, label: 'Orders', icon: 'shopping-bag' },
+    { path: `${base}/deliveries`, label: 'Deliveries', icon: 'truck' },
+    { path: `${base}/customers`, label: 'Customers', icon: 'users' },
+    { path: `${base}/payments`, label: 'Payments', icon: 'credit-card' },
+    { path: `${base}/gallons`, label: 'Gallons & Stock', icon: 'droplet' },
+    { path: `${base}/deposits`, label: 'Deposits', icon: 'package' },
+    { path: `${base}/riders`, label: 'Riders', icon: 'bike' },
+    { path: `${base}/routes`, label: 'Routes', icon: 'route' },
+    { path: `${base}/reports`, label: 'Reports', icon: 'bar-chart-3' },
+    { path: `${base}/payroll`, label: 'Payroll & Shifts', icon: 'credit-card' },
+    { path: `${base}/settings`, label: 'Store & QR Settings', icon: 'settings' },
+  ];
+  if (base === '/store-staff') {
+    items.push({ path: '/marketplace', label: 'Browse Stores', icon: 'shopping-bag' });
+  }
+  return items;
+}
 
-export function StaffLayout() {
-  const { user, logout, hasRole } = useAuth();
+export function StaffLayout({ portalPrefix = '/staff' }) {
+  const { user, logout, updateSession } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [funnelOpen, setFunnelOpen] = useState(false);
   const location = useLocation();
 
-  const canAccess = (item) => {
-    if (!item.roles) return true;
-    return item.roles.some((r) => hasRole(r));
-  };
+  useEffect(() => {
+    const expectedRole =
+      portalPrefix === '/store-owner' ? 'owner' : portalPrefix === '/store-staff' ? 'staff' : null;
+    if (expectedRole && user && user.role !== expectedRole) {
+      authService
+        .switchRole(expectedRole)
+        .then((res) => {
+          if (res?.user || res?.token) {
+            updateSession({ user: res.user, token: res.token });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [portalPrefix, user?.role]);
 
-  const activeItem = SIDEBAR_ITEMS.find((item) => location.pathname.startsWith(item.path));
+  const items = buildSidebarItems(portalPrefix);
+  const activeItem = items.find((item) => location.pathname.startsWith(item.path));
 
   return (
     <div className="app shell-layout staff-layout">
@@ -60,7 +79,7 @@ export function StaffLayout() {
         </div>
 
         <nav aria-label="Operations navigation">
-          {SIDEBAR_ITEMS.filter(canAccess).map((item) => (
+          {items.map((item) => (
             <NavLink
               key={item.path}
               to={item.path}
@@ -136,7 +155,7 @@ export function StaffLayout() {
               <Icon name="qr-code" size={15} />
               <span>Multi-Device</span>
             </button>
-            <Link to="/staff/orders/new" className="btn btn-sm topbar-cta">
+            <Link to={`${portalPrefix}/orders/new`} className="btn btn-sm topbar-cta">
               <Icon name="plus" size={15} />
               <span>New Order</span>
             </Link>

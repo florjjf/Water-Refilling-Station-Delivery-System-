@@ -12,7 +12,7 @@ import { Icon } from '../../components/common/Icon';
 export function RidersPage() {
   const { user } = useContext(AuthContext);
   const { show } = useToast();
-  const canManage = user?.role === ROLES.OWNER;
+  const canManage = [ROLES.OWNER, ROLES.STAFF].includes(user?.role);
 
   const [riders, setRiders] = useState([]);
   const [query, setQuery] = useState('');

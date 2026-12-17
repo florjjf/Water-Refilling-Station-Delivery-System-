@@ -159,7 +159,7 @@ export function LiveRouteMap({
           <span style={{ color: '#0284c7' }}>● Rider GPS</span>
           <span style={{ color: '#dc2626' }}>▼ Deliver To (Order Pin)</span>
           <a href={osmUrl} target="_blank" rel="noreferrer" className="btn-outline">
-            Open OpenStreetMap ↗
+            OpenStreetMap ↗
           </a>
         </div>
       </div>

@@ -1,17 +1,17 @@
 import { useState, useEffect } from 'react';
 import { orderService } from '../../api/orderService';
-import { paymentService } from '../../api/paymentService';
 import { formatPeso } from '../../config/constants';
 import { formatFullDateTime } from '../../utils/normalizers';
 import { EmptyState, LoadingState, Modal, StatusTag } from '../../components/common/UI';
 import { OrderQrCode } from '../../components/common/OrderQrCode';
 import { LiveRouteMap } from '../../components/common/LiveRouteMap';
+import { PosPaymentModal } from '../../components/common/PosPaymentModal';
 import { exportTransactionReceiptPdf } from '../../utils/pdfExport';
-import { useToast } from '../../hooks/useToast';
+import { useAuth } from '../../hooks/useAuth';
 import { Icon } from '../../components/common/Icon';
 
 export function CitizenOrdersPage() {
-  const { show } = useToast();
+  const { user } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -19,9 +19,6 @@ export function CitizenOrdersPage() {
   const [mapOrder, setMapOrder] = useState(null);
   const [receiptOrder, setReceiptOrder] = useState(null);
   const [payOrder, setPayOrder] = useState(null);
-  const [payMethod, setPayMethod] = useState('GCash');
-  const [payAmount, setPayAmount] = useState('');
-  const [paying, setPaying] = useState(false);
 
   const loadOrders = () => {
     setLoading(true);
@@ -50,28 +47,6 @@ export function CitizenOrdersPage() {
 
   const openPayModal = (order) => {
     setPayOrder(order);
-    setPayMethod('GCash');
-    setPayAmount(String(Math.max(0, Number(order.balance || 0))));
-  };
-
-  const handlePaySubmit = async (e) => {
-    e.preventDefault();
-    if (!payOrder) return;
-    setPaying(true);
-    try {
-      await paymentService.createPayment({
-        order_id: payOrder.id,
-        tendered_amount: Number(payAmount),
-        payment_method: payMethod,
-      });
-      show(`Payment via ${payMethod} recorded!`, 'success');
-      setPayOrder(null);
-      await loadOrders();
-    } catch (err) {
-      show(err?.message || 'Unable to process payment.', 'error');
-    } finally {
-      setPaying(false);
-    }
   };
 
   const handleDownloadReceipt = async (order, payment = null) => {
@@ -272,47 +247,13 @@ export function CitizenOrdersPage() {
         })()}
       </Modal>
 
-      <Modal
+      <PosPaymentModal
         open={Boolean(payOrder)}
         onClose={() => setPayOrder(null)}
-        title={`Pay Order #${payOrder?.orderNumber || ''}`}
-        subtitle="Pay securely via QR Code, GCash, or Bank Transfer."
-      >
-        {payOrder && (
-          <form onSubmit={handlePaySubmit} className="form" style={{ display: 'grid', gap: '0.85rem' }}>
-            <div>
-              <strong>Balance Due:</strong> {formatPeso(payOrder.balance)}
-            </div>
-            <label>
-              Payment Method
-              <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
-                <option value="QR Code">QR Code (QRPh / Station QR)</option>
-                <option value="GCash">GCash</option>
-                <option value="Bank transfer">Bank transfer</option>
-              </select>
-            </label>
-            <label>
-              Amount Paid (PHP)
-              <input
-                type="number"
-                step="0.01"
-                min="1"
-                value={payAmount}
-                onChange={(e) => setPayAmount(e.target.value)}
-                required
-              />
-            </label>
-            {Number(payAmount) > Number(payOrder.balance) && (
-              <div style={{ fontSize: '0.9rem', color: 'var(--success)' }}>
-                Change (Sukli): <strong>{formatPeso(Number(payAmount) - Number(payOrder.balance))}</strong>
-              </div>
-            )}
-            <button type="submit" className="btn" disabled={paying}>
-              {paying ? 'Recording payment...' : `Confirm ${payMethod} Payment`}
-            </button>
-          </form>
-        )}
-      </Modal>
+        order={payOrder}
+        preparedBy={user?.full_name || user?.email || 'Customer'}
+        onCompleted={() => loadOrders()}
+      />
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useCart } from '../../contexts/CartContext';
 import { useToast } from '../../hooks/useToast';
 import { formatPeso } from '../../config/constants';
-import { MALAYBALAY_BARANGAYS, getBarangayCoords } from '../../utils/malaybalayLocations';
+import { MALAYBALAY_BARANGAYS, OUTSIDE_MALAYBALAY, getBarangayCoords, isInsideMalaybalay } from '../../utils/malaybalayLocations';
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { ThemeToggle } from '../../components/common/ThemeToggle';
 import { LoadingState, Modal, StatusTag } from '../../components/common/UI';
@@ -26,14 +26,20 @@ export function MarketplacePage() {
   const [cartOpen, setCartOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [checkingOut, setCheckingOut] = useState(false);
+  const [contactStore, setContactStore] = useState(null);
+  const [specialAddress, setSpecialAddress] = useState(user?.address || '');
+  const [specialMessage, setSpecialMessage] = useState('');
+  const [sendingSpecial, setSendingSpecial] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  const canOrderOnline = isInsideMalaybalay(selectedBarangay, user?.address);
 
   useEffect(() => {
     let active = true;
-    const coords = getBarangayCoords(selectedBarangay);
+    const coords = canOrderOnline ? getBarangayCoords(selectedBarangay) : { lat: null, lng: null };
     setLoading(true);
     Promise.all([
-      storeService.listStores({ lat: coords.lat, lng: coords.lng }),
+      storeService.listStores(coords.lat !== null ? { lat: coords.lat, lng: coords.lng } : {}),
       storeService.getMyStore().catch(() => null),
     ])
       .then(([storeList, ownStore]) => {
@@ -64,8 +70,33 @@ export function MarketplacePage() {
 
   const nearestTop = filteredStores.slice(0, 2);
 
+  const handleSendSpecialOrder = async (e) => {
+    e.preventDefault();
+    if (!contactStore || !specialMessage.trim()) return;
+    setSendingSpecial(true);
+    try {
+      await storeService.sendSpecialOrderRequest({
+        store_id: contactStore.store_id,
+        store_name: contactStore.name,
+        customer_address: specialAddress.trim() || selectedBarangay,
+        message: specialMessage.trim(),
+      });
+      show(`Special order request sent to ${contactStore.name}! Seller has been notified.`, 'success');
+      setContactStore(null);
+      setSpecialMessage('');
+    } catch (err) {
+      show(err?.message || 'Unable to send special order request.', 'error');
+    } finally {
+      setSendingSpecial(false);
+    }
+  };
+
   const handleCheckout = async (e) => {
     e.preventDefault();
+    if (!canOrderOnline) {
+      show('Customers outside Malaybalay City cannot checkout online. Use "Contact Seller" for special orders.', 'error');
+      return;
+    }
     if (!items.length) return;
     setCheckingOut(true);
     try {
@@ -164,6 +195,7 @@ export function MarketplacePage() {
                 {MALAYBALAY_BARANGAYS.map((b) => (
                   <option key={b.name} value={b.name}>{b.name}</option>
                 ))}
+                <option value={OUTSIDE_MALAYBALAY}>{OUTSIDE_MALAYBALAY}</option>
               </select>
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.82rem' }}>
@@ -179,6 +211,27 @@ export function MarketplacePage() {
           </div>
         </div>
       </section>
+
+      {!canOrderOnline && (
+        <div
+          className="card"
+          role="alert"
+          style={{
+            padding: '1rem 1.25rem',
+            marginBottom: '1.25rem',
+            border: '2px solid var(--danger, #dc2626)',
+            background: 'rgba(220, 38, 38, 0.08)',
+          }}
+        >
+          <strong style={{ color: 'var(--danger, #dc2626)' }}>
+            Outside Malaybalay City Delivery Area
+          </strong>
+          <p style={{ margin: '0.35rem 0 0', fontSize: '0.92rem' }}>
+            Your address is outside Malaybalay City, so standard online ordering is disabled. You can still click{' '}
+            <strong>Contact Seller (Special Order)</strong> on any store below to send a special delivery request directly to their notifications.
+          </p>
+        </div>
+      )}
 
       {loading ? (
         <LoadingState label="Finding nearest water refilling stores..." />
@@ -224,9 +277,23 @@ export function MarketplacePage() {
                     </div>
                     <p style={{ fontSize: '0.88rem', margin: '0.5rem 0 0' }}>{s.description}</p>
                   </div>
-                  <button type="button" className="btn-outline" onClick={() => setActiveStore(s)}>
-                    View Products
-                  </button>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <button type="button" className="btn-outline" onClick={() => setActiveStore(s)}>
+                      View Products
+                    </button>
+                    {!canOrderOnline && (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => {
+                          setContactStore(s);
+                          setSpecialMessage('');
+                        }}
+                      >
+                        Contact Seller (Special Order)
+                      </button>
+                    )}
+                  </div>
                 </article>
               ))}
             </div>
@@ -257,13 +324,18 @@ export function MarketplacePage() {
                 </div>
                 <button
                   type="button"
-                  className="btn"
+                  className={canOrderOnline ? 'btn' : 'btn-outline'}
                   onClick={() => {
+                    if (!canOrderOnline) {
+                      setActiveStore(null);
+                      setContactStore(activeStore);
+                      return;
+                    }
                     addToCart(activeStore, prod, 1);
                     show(`Added 1 ${prod.gallon_type} gallon from ${activeStore.name} to cart.`, 'success');
                   }}
                 >
-                  + Add to Cart
+                  {canOrderOnline ? '+ Add to Cart' : 'Request Special Order'}
                 </button>
               </div>
             ))}
@@ -324,8 +396,50 @@ export function MarketplacePage() {
               </select>
             </div>
 
-            <button type="submit" className="btn" disabled={checkingOut}>
-              {checkingOut ? 'Placing Order...' : `Checkout (${formatPeso(totalAmount)})`}
+            <button type="submit" className="btn" disabled={checkingOut || !canOrderOnline}>
+              {!canOrderOnline
+                ? 'Checkout Disabled (Outside Malaybalay City)'
+                : checkingOut
+                ? 'Placing Order...'
+                : `Checkout (${formatPeso(totalAmount)})`}
+            </button>
+          </form>
+        )}
+      </Modal>
+
+      {/* Special Order Request Modal (Outside Malaybalay City) */}
+      <Modal
+        open={Boolean(contactStore)}
+        onClose={() => setContactStore(null)}
+        title={`Special Order Request — ${contactStore?.name || ''}`}
+        subtitle="Send a message directly to the seller's notifications for deliveries outside Malaybalay City."
+      >
+        {contactStore && (
+          <form onSubmit={handleSendSpecialOrder} style={{ display: 'grid', gap: '0.85rem' }}>
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label htmlFor="special-addr">Your Delivery Address (Outside Malaybalay City)</label>
+              <input
+                id="special-addr"
+                type="text"
+                required
+                placeholder="e.g. Valencia City, Bukidnon"
+                value={specialAddress}
+                onChange={(e) => setSpecialAddress(e.target.value)}
+              />
+            </div>
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label htmlFor="special-msg">Message to Seller</label>
+              <textarea
+                id="special-msg"
+                rows="3"
+                required
+                placeholder="e.g. Requesting 10 purified gallons for special delivery to Valencia City..."
+                value={specialMessage}
+                onChange={(e) => setSpecialMessage(e.target.value)}
+              />
+            </div>
+            <button type="submit" className="btn" disabled={sendingSpecial}>
+              {sendingSpecial ? 'Sending Request...' : 'Send Special Order Request'}
             </button>
           </form>
         )}

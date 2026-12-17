@@ -5,32 +5,37 @@ import { useToast } from '../../hooks/useToast';
 import { formatFullDateTime } from '../../utils/normalizers';
 import { EmptyState, LoadingState, StatusTag } from '../../components/common/UI';
 import { LiveRouteMap } from '../../components/common/LiveRouteMap';
+import { PosPaymentModal } from '../../components/common/PosPaymentModal';
+import { useAuth } from '../../hooks/useAuth';
 import { Icon } from '../../components/common/Icon';
 
 export function RiderDeliveriesPage() {
+  const { user } = useAuth();
   const { show } = useToast();
   const [deliveries, setDeliveries] = useState([]);
   const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState(null);
+  const [posDelivery, setPosDelivery] = useState(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    let active = true;
+  const loadDeliveries = () => {
+    setLoading(true);
     deliveryService
       .listDeliveries({ limit: 50 })
       .then((result) => {
-        if (active) setDeliveries(result.deliveries || []);
+        setDeliveries(result.deliveries || []);
       })
       .catch((requestError) => {
-        if (active) setError(requestError.message || 'Unable to load your deliveries.');
+        setError(requestError.message || 'Unable to load your deliveries.');
       })
       .finally(() => {
-        if (active) setLoading(false);
+        setLoading(false);
       });
-    return () => {
-      active = false;
-    };
+  };
+
+  useEffect(() => {
+    loadDeliveries();
   }, []);
 
   const updateStatus = async (delivery, status) => {
@@ -54,15 +59,19 @@ export function RiderDeliveriesPage() {
   };
 
   const visibleDeliveries = [...deliveries]
-    .sort((a, b) => new Date(b.scheduledTime || 0).getTime() - new Date(a.scheduledTime || 0).getTime())
+    .sort((a, b) => {
+      const ta = new Date(a.updated_at || a.scheduledTime || a.created_at || 0).getTime();
+      const tb = new Date(b.updated_at || b.scheduledTime || b.created_at || 0).getTime();
+      return tb - ta;
+    })
     .filter((d) => filter === 'all' || d.status === filter);
 
   return (
     <div className="rider-deliveries-page">
       <div className="page-head">
         <div>
-          <h1>My deliveries</h1>
-          <p className="sub">View assigned deliveries and scan order QR codes on arrival.</p>
+          <h1>Assigned Orders</h1>
+          <p className="sub">Most recently assigned orders appear at the top. Start delivery, process POS payments, or scan QR.</p>
         </div>
         <div className="actions">
           <Link to="/rider/scan" className="btn">
@@ -141,22 +150,30 @@ export function RiderDeliveriesPage() {
                         <StatusTag status={delivery.status} />
                       </td>
                       <td>
-                        {canUpdate ? (
+                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                          {canUpdate && (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              disabled={savingId === delivery.id}
+                              onClick={() => updateStatus(delivery, nextStatus)}
+                            >
+                              {savingId === delivery.id
+                                ? 'Saving...'
+                                : nextStatus === 'Delivered'
+                                ? 'Mark delivered'
+                                : 'Start delivery'}
+                            </button>
+                          )}
                           <button
                             type="button"
-                            className="btn btn-sm"
-                            disabled={savingId === delivery.id}
-                            onClick={() => updateStatus(delivery, nextStatus)}
+                            className="btn-outline"
+                            style={{ padding: '0.35rem 0.65rem', fontSize: '0.82rem' }}
+                            onClick={() => setPosDelivery(delivery)}
                           >
-                            {savingId === delivery.id
-                              ? 'Saving...'
-                              : nextStatus === 'Delivered'
-                              ? 'Mark delivered'
-                              : 'Start delivery'}
+                            POS / Pay
                           </button>
-                        ) : (
-                          <span style={{ color: 'var(--text-muted)' }}>{delivery.status}</span>
-                        )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -166,6 +183,32 @@ export function RiderDeliveriesPage() {
           </div>
         )}
       </section>
+
+      <PosPaymentModal
+        open={Boolean(posDelivery)}
+        onClose={() => setPosDelivery(null)}
+        isRider
+        delivery={posDelivery}
+        preparedBy={user?.full_name || user?.email || 'Delivery Rider'}
+        order={
+          posDelivery
+            ? {
+                id: posDelivery.order_id?.order_id || posDelivery.order_id?.id || posDelivery.order_id,
+                orderNumber: posDelivery.orderNumber,
+                customerName: posDelivery.customerName,
+                customerAddress: posDelivery.customerAddress,
+                totalGallons: posDelivery.totalGallons || posDelivery.orders?.quantity || 1,
+                total: Number(posDelivery.orders?.total_amount ?? posDelivery.order_id?.total_amount ?? 0),
+                balance: Math.max(
+                  0,
+                  Number(posDelivery.orders?.total_amount ?? posDelivery.order_id?.total_amount ?? 0) -
+                    Number(posDelivery.orders?.amount_paid ?? posDelivery.order_id?.amount_paid ?? 0)
+                ),
+              }
+            : null
+        }
+        onCompleted={() => loadDeliveries()}
+      />
     </div>
   );
 }

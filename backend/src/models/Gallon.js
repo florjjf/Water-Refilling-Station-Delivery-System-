@@ -2,7 +2,7 @@ const { getSupabase } = require('../config/db');
 
 const TABLE = 'gallons';
 
-async function list({ page = 1, limit = 10, search }) {
+async function list({ page = 1, limit = 10, search, store_id = null }) {
   const sb = getSupabase();
   const safePage = Math.max(1, parseInt(page, 10) || 1);
   const safeLimit = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
@@ -10,13 +10,36 @@ async function list({ page = 1, limit = 10, search }) {
 
   let q = sb.from(TABLE).select('*', { count: 'exact' });
 
+  if (store_id && !String(store_id).startsWith('store-')) {
+    q = q.eq('store_id', store_id);
+  } else {
+    q = q.is('store_id', null);
+  }
   if (search) {
     q = q.ilike('gallon_type', `%${search}%`);
   }
 
-  const { data, error, count } = await q.order('gallon_id', { ascending: true }).range(offset, offset + safeLimit - 1);
+  let { data, error, count } = await q.order('gallon_id', { ascending: true }).range(offset, offset + safeLimit - 1);
+  if (error && error.code === '42703') {
+    let fq = sb.from(TABLE).select('*', { count: 'exact' });
+    if (search) fq = fq.ilike('gallon_type', `%${search}%`);
+    ({ data, error, count } = await fq.order('gallon_id', { ascending: true }).range(offset, offset + safeLimit - 1));
+  }
   if (error) throw error;
-  return { gallons: data || [], pagination: { total: count || 0, page: safePage, limit: safeLimit, total_pages: Math.ceil((count || 0) / safeLimit) || 1 } };
+
+  // Deduplicate by gallon_type if multiple seed rows exist without store separation
+  const seen = new Set();
+  const deduped = (data || []).filter((g) => {
+    const key = String(g.gallon_type || '').toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return {
+    gallons: deduped,
+    pagination: { total: deduped.length, page: safePage, limit: safeLimit, total_pages: Math.ceil(deduped.length / safeLimit) || 1 },
+  };
 }
 
 async function findById(id) {

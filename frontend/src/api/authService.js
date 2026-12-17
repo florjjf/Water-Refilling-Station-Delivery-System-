@@ -40,4 +40,13 @@ export const authService = {
   async linkUserProfile(userId, data) {
     return apiClient.patch(`/auth/users/${encodeURIComponent(userId)}/profile`, data);
   },
+  async switchRole(role) {
+    return apiClient.post('/auth/switch-role', { role });
+  },
+  async testerLogin(role = 'owner') {
+    return apiClient.post('/auth/tester-login', { role });
+  },
+  async logout() {
+    return apiClient.post('/auth/logout', {});
+  },
 };

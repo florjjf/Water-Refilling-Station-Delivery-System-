@@ -1,11 +1,23 @@
 import { useState, useEffect } from 'react';
 import { settingService } from '../../api/settingService';
+import { storeService } from '../../api/storeService';
 import { useAuth } from '../../hooks/useAuth';
 import { ROLES } from '../../config/constants';
 
 export function SettingsPage() {
   const { user } = useAuth();
   const canEdit = user?.role === ROLES.OWNER;
+  const canUpdateQr = [ROLES.OWNER, ROLES.STAFF].includes(user?.role);
+  const activeStore = typeof localStorage !== 'undefined'
+    ? (() => { try { return JSON.parse(localStorage.getItem('aguavita_active_store') || 'null'); } catch { return null; } })()
+    : null;
+  const activeStoreId = activeStore?.store_id || 'default';
+  const qrStorageKey = `aguavita_store_qr_${activeStoreId}`;
+
+  const [qrPreview, setQrPreview] = useState(
+    () => activeStore?.ewallet_qr_url || localStorage.getItem(qrStorageKey) || '/assets/instapay-qr.png'
+  );
+  const [myStore, setMyStore] = useState(activeStore);
   const [settings, setSettings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);
@@ -26,8 +38,36 @@ export function SettingsPage() {
       .finally(() => {
         if (active) setLoading(false);
       });
+    storeService.getMyStore().then((s) => {
+      if (active && s) {
+        setMyStore(s);
+        if (s.ewallet_qr_url) setQrPreview(s.ewallet_qr_url);
+      }
+    }).catch(() => {});
     return () => { active = false; };
   }, []);
+
+  const handleQrFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = String(reader.result || '');
+      if (!dataUrl) return;
+      localStorage.setItem(qrStorageKey, dataUrl);
+      setQrPreview(dataUrl);
+      if (myStore?.store_id && !String(myStore.store_id).startsWith('store-')) {
+        try {
+          const updatedStore = await storeService.updateStore(myStore.store_id, { ewallet_qr_url: dataUrl });
+          storeService.setActiveStore(updatedStore);
+        } catch {
+          // Saved under this store's key even if DB column isn't migrated yet
+        }
+      }
+      setNotice('Store E-Wallet QR Code image updated!');
+    };
+    reader.readAsDataURL(file);
+  };
 
   const startEdit = (setting) => {
     setEditing(setting.key);
@@ -72,6 +112,20 @@ export function SettingsPage() {
       </div>
       {notice && <p className="form-success" role="status">{notice}</p>}
       {error && !editing && <p className="form-error" role="alert">{error}</p>}
+      {canUpdateQr && (
+        <section className="card" style={{ padding: '1rem', marginBottom: '1rem', display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <img
+            src={qrPreview}
+            alt="Store E-Wallet QR"
+            style={{ width: 96, height: 96, objectFit: 'contain', background: '#fff', borderRadius: 8, padding: 4, border: '1px solid var(--border-color)' }}
+          />
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <h3 style={{ marginTop: 0, marginBottom: '0.25rem' }}>Store E-Wallet QR Code (GCash / Bank Transfer)</h3>
+            <p className="sub" style={{ margin: '0 0 0.5rem' }}>Upload or update the QR image shown to customers and riders during checkout.</p>
+            <input type="file" accept="image/*" onChange={handleQrFileChange} />
+          </div>
+        </section>
+      )}
       <section className="card" style={{ padding: '1rem', marginBottom: '1rem' }}>
         <h3 style={{ marginTop: 0 }}>Yearly Plan &amp; Payroll Defaults</h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>

@@ -94,6 +94,17 @@ async function request(endpoint, options = {}) {
   if (token && !headers['Authorization']) {
     headers['Authorization'] = `Bearer ${token}`;
   }
+  try {
+    const activeStoreRaw = typeof localStorage !== 'undefined' ? localStorage.getItem('aguavita_active_store') : null;
+    if (activeStoreRaw && !headers['x-store-id']) {
+      const parsedStore = JSON.parse(activeStoreRaw);
+      if (parsedStore?.store_id && !String(parsedStore.store_id).startsWith('store-')) {
+        headers['x-store-id'] = String(parsedStore.store_id);
+      }
+    }
+  } catch {
+    // Ignore storage parse error
+  }
 
   const config = {
     ...options,

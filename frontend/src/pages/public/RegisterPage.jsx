@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { getRoleHomePath } from '../../config/constants';
 import { formatPhoneInput } from '../../utils/normalizers';
-import { MALAYBALAY_BARANGAYS, getBarangayCoords } from '../../utils/malaybalayLocations';
+import { MALAYBALAY_BARANGAYS, OUTSIDE_MALAYBALAY, getBarangayCoords, isInsideMalaybalay } from '../../utils/malaybalayLocations';
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { Icon } from '../../components/common/Icon';
 import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
@@ -29,10 +29,13 @@ export function RegisterPage() {
     setError('');
     setLoading(true);
     try {
-      const coords = getBarangayCoords(form.barangay);
+      const inside = isInsideMalaybalay(form.barangay, form.address);
+      const coords = inside ? getBarangayCoords(form.barangay) : { lat: null, lng: null };
       await register({
         ...form,
-        address: form.address ? `${form.address}, ${form.barangay}, Malaybalay City` : `${form.barangay}, Malaybalay City`,
+        address: inside
+          ? (form.address ? `${form.address}, ${form.barangay}, Malaybalay City` : `${form.barangay}, Malaybalay City`)
+          : (form.address || OUTSIDE_MALAYBALAY),
         lat: coords.lat,
         lng: coords.lng,
       });
@@ -138,7 +141,13 @@ export function RegisterPage() {
                   {b.name}, Malaybalay City
                 </option>
               ))}
+              <option value={OUTSIDE_MALAYBALAY}>{OUTSIDE_MALAYBALAY}</option>
             </select>
+            {form.barangay === OUTSIDE_MALAYBALAY && (
+              <small style={{ color: 'var(--danger, #dc2626)', display: 'block', marginTop: '4px' }}>
+                Note: Standard online ordering is only available inside Malaybalay City. Outside customers can contact a seller to request a special order.
+              </small>
+            )}
           </div>
 
           <div className="form-grid" style={{ marginBottom: 0 }}>

@@ -54,6 +54,15 @@ async function login({ email, username, password, challengeToken, challengeAnswe
     throw err;
   }
 
+  if (user.role === ROLES.RIDER && user.rider_id) {
+    try {
+      const sb = getSupabase();
+      await sb.from('riders').update({ is_active: true }).eq('rider_id', user.rider_id);
+    } catch {
+      // Non-fatal
+    }
+  }
+
   const token = signAccessToken(user);
   return {
     user: sanitizeUser(user),
@@ -93,7 +102,15 @@ async function googleLogin({ credential }) {
   }
 
   const verifyUrl = `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`;
-  const res = await fetch(verifyUrl);
+  let res;
+  try {
+    res = await fetch(verifyUrl);
+  } catch (fetchErr) {
+    const err = new Error('Unable to reach Google Sign-In verification service.');
+    err.statusCode = 502;
+    err.cause = fetchErr;
+    throw err;
+  }
   if (!res.ok) {
     const err = new Error('Unable to verify Google Sign-In token.');
     err.statusCode = 401;
@@ -128,45 +145,82 @@ async function googleLogin({ credential }) {
 
   if (!user) {
     const fullName = payload.name || normalizedEmail.split('@')[0];
-    const { data: customer, error: cErr } = await sb
-      .from('customers')
-      .insert({ name: fullName, contact_number: '', address: '' })
-      .select('customer_id')
-      .single();
-    if (cErr) throw cErr;
+    let customerId = null;
+    try {
+      const { data: customer } = await sb
+        .from('customers')
+        .insert({ name: fullName, contact_number: '', address: '' })
+        .select('customer_id')
+        .single();
+      customerId = customer?.customer_id || null;
+    } catch {
+      customerId = null;
+    }
 
-    const { data: created, error: uErr } = await sb
+    const randomPasswordHash = await bcrypt.hash(crypto.randomUUID(), config.saltRounds);
+    let { data: created, error: uErr } = await sb
       .from('users')
       .insert({
         full_name: fullName,
         email: normalizedEmail,
+        password_hash: randomPasswordHash,
         role: ROLES.CUSTOMER,
-        customer_id: customer.customer_id,
+        customer_id: customerId,
         google_id: payload.sub || null,
       })
       .select()
       .single();
+    if (uErr && (uErr.code === '42703' || String(uErr.message || '').includes('google_id'))) {
+      ({ data: created, error: uErr } = await sb
+        .from('users')
+        .insert({
+          full_name: fullName,
+          email: normalizedEmail,
+          password_hash: randomPasswordHash,
+          role: ROLES.CUSTOMER,
+          customer_id: customerId,
+        })
+        .select()
+        .single());
+    }
     if (uErr) throw uErr;
     user = created;
   } else {
     const updates = {};
     if (!user.google_id && payload.sub) updates.google_id = payload.sub;
     if (user.role === ROLES.CUSTOMER && !user.customer_id) {
-      const { data: customer } = await sb
-        .from('customers')
-        .insert({ name: user.full_name || payload.name || normalizedEmail.split('@')[0], contact_number: '', address: '' })
-        .select('customer_id')
-        .single();
-      if (customer) updates.customer_id = customer.customer_id;
+      try {
+        const { data: customer } = await sb
+          .from('customers')
+          .insert({ name: user.full_name || payload.name || normalizedEmail.split('@')[0], contact_number: '', address: '' })
+          .select('customer_id')
+          .single();
+        if (customer) updates.customer_id = customer.customer_id;
+      } catch {
+        // Non-fatal
+      }
     }
     if (Object.keys(updates).length > 0) {
-      const { data: updated } = await sb
-        .from('users')
-        .update(updates)
-        .eq('id', user.id)
-        .select()
-        .single();
-      if (updated) user = updated;
+      try {
+        const { data: updated } = await sb
+          .from('users')
+          .update(updates)
+          .eq('id', user.id)
+          .select()
+          .single();
+        if (updated) user = updated;
+      } catch {
+        // Non-fatal if google_id column doesn't exist yet
+      }
+    }
+  }
+
+  if (user.role === ROLES.RIDER && user.rider_id) {
+    try {
+      const sb = getSupabase();
+      await sb.from('riders').update({ is_active: true }).eq('rider_id', user.rider_id);
+    } catch {
+      // Non-fatal
     }
   }
 
@@ -182,6 +236,11 @@ async function requestPasswordReset({ email }) {
   const normalizedEmail = String(email || '').trim().toLowerCase();
   if (!normalizedEmail) {
     const err = new Error('Email address is required.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!normalizedEmail.endsWith('@gmail.com')) {
+    const err = new Error('Password reset codes can only be sent to a Gmail account (@gmail.com). Please use your Gmail address.');
     err.statusCode = 400;
     throw err;
   }
@@ -416,6 +475,176 @@ async function toggleUserActive(userId, isActive) {
   return { id: userId, is_active: isActive };
 }
 
+async function switchMyRole(userId, targetRole) {
+  if (!Object.values(ROLES).includes(targetRole)) {
+    const err = new Error('Invalid role.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const sb = getSupabase();
+  const current = await User.findById(userId);
+  if (!current) {
+    const err = new Error('User account not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const updates = { role: targetRole };
+  if (targetRole === ROLES.RIDER && !current.rider_id) {
+    try {
+      const { data: rider } = await sb
+        .from('riders')
+        .insert({ name: current.full_name || current.email || 'Delivery Rider', contact_number: '', is_active: true })
+        .select('rider_id')
+        .single();
+      if (rider) updates.rider_id = rider.rider_id;
+    } catch {
+      // Non-fatal
+    }
+  } else if (targetRole === ROLES.CUSTOMER && !current.customer_id) {
+    try {
+      const { data: customer } = await sb
+        .from('customers')
+        .insert({ name: current.full_name || current.email || 'Customer', contact_number: '', address: current.address || '' })
+        .select('customer_id')
+        .single();
+      if (customer) updates.customer_id = customer.customer_id;
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const { data: updated, error } = await sb
+    .from('users')
+    .update(updates)
+    .eq('id', userId)
+    .select()
+    .single();
+  if (error) throw error;
+
+  if (targetRole === ROLES.RIDER && (updated.rider_id || current.rider_id)) {
+    try {
+      await sb.from('riders').update({ is_active: true }).eq('rider_id', updated.rider_id || current.rider_id);
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const token = signAccessToken(updated);
+  return { user: sanitizeUser(updated), token };
+}
+
+async function testerLogin({ role = ROLES.OWNER } = {}) {
+  const validRole = Object.values(ROLES).includes(role) ? role : ROLES.OWNER;
+  const sb = getSupabase();
+  const testerEmail = 'tester@aguavita.local';
+
+  let user = null;
+  try {
+    user = await User.findByEmail(testerEmail);
+  } catch {
+    user = null;
+  }
+
+  let customerId = user?.customer_id || null;
+  let riderId = user?.rider_id || null;
+
+  if (!customerId) {
+    try {
+      const { data: existingCust } = await sb.from('customers').select('customer_id').limit(1).maybeSingle();
+      if (existingCust?.customer_id) {
+        customerId = existingCust.customer_id;
+      } else {
+        const { data: c } = await sb
+          .from('customers')
+          .insert({ name: 'Identity Tester', contact_number: '0917 000 0000', address: 'Barangay 10, Impalambong, Malaybalay City' })
+          .select('customer_id')
+          .single();
+        customerId = c?.customer_id || null;
+      }
+    } catch {
+      customerId = null;
+    }
+  }
+
+  if (!riderId) {
+    try {
+      const { data: existingRider } = await sb.from('riders').select('rider_id').limit(1).maybeSingle();
+      if (existingRider?.rider_id) {
+        riderId = existingRider.rider_id;
+      } else {
+        const { data: r } = await sb
+          .from('riders')
+          .insert({ name: 'Identity Tester (Rider)', contact_number: '0917 000 0000', is_active: true })
+          .select('rider_id')
+          .single();
+        riderId = r?.rider_id || null;
+      }
+    } catch {
+      riderId = null;
+    }
+  }
+
+  if (!user) {
+    const hash = await bcrypt.hash('AguaVita123!', Number(config.saltRounds) || 10);
+    const basePayload = {
+      full_name: 'Identity Tester',
+      email: testerEmail,
+      password_hash: hash,
+      role: validRole,
+      customer_id: customerId,
+      rider_id: riderId,
+    };
+
+    let { data: created, error } = await sb.from('users').insert({ ...basePayload, username: 'tester' }).select().single();
+    if (error) {
+      ({ data: created, error } = await sb.from('users').insert(basePayload).select().single());
+    }
+    if (error) {
+      ({ data: created, error } = await sb
+        .from('users')
+        .insert({ full_name: 'Identity Tester', email: testerEmail, password_hash: hash, role: validRole })
+        .select()
+        .single());
+    }
+    if (error) {
+      // Fallback to bootstrap/first existing user if users table has strict custom constraints
+      const allUsers = await User.findAll().catch(() => []);
+      if (allUsers.length > 0) {
+        user = { ...allUsers[0], role: validRole, customer_id: customerId || allUsers[0].customer_id, rider_id: riderId || allUsers[0].rider_id };
+      } else {
+        console.error('[testerLogin] insert failed:', error);
+        throw error;
+      }
+    } else {
+      user = created;
+    }
+  } else {
+    const { data: updated, error } = await sb
+      .from('users')
+      .update({ role: validRole, customer_id: customerId, rider_id: riderId })
+      .eq('id', user.id)
+      .select()
+      .single();
+    if (!error && updated) {
+      user = updated;
+    } else {
+      user = { ...user, role: validRole, customer_id: customerId, rider_id: riderId };
+    }
+  }
+
+  if (riderId) {
+    try {
+      await sb.from('riders').update({ is_active: true }).eq('rider_id', riderId);
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const token = signAccessToken(user);
+  return { user: sanitizeUser(user), token, expires_in: '15m' };
+}
+
 module.exports = {
   getHumanChallenge: createChallenge,
   login,
@@ -430,5 +659,7 @@ module.exports = {
   linkUserProfile,
   updateUserRole,
   toggleUserActive,
+  switchMyRole,
+  testerLogin,
   sanitizeUser,
 };

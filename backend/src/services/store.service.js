@@ -1,4 +1,5 @@
 const { getSupabase } = require('../config/db');
+const { signAccessToken } = require('../helpers/authHelper');
 
 const DEFAULT_PRODUCTS = [
   { gallon_type: 'Purified', price: 30, stock_quantity: 120 },
@@ -140,18 +141,27 @@ async function getMyStore(userId) {
   }
 }
 
-async function createStore({ ownerUserId, name, description, barangay, address, lat, lng, contact_number }) {
+async function createStore({ ownerUserId, name, bir_id, ewallet_qr_url, access_code, description, barangay, address, lat, lng, contact_number }) {
   if (!name || !String(name).trim()) {
     const err = new Error('Store name is required.');
     err.statusCode = 400;
     throw err;
   }
+  const cleanCode = String(access_code || '').trim() || String(Math.floor(100000 + Math.random() * 900000));
+  if (!/^\d{6}$/.test(cleanCode)) {
+    const err = new Error('Master Store Code must be exactly 6 digits.');
+    err.statusCode = 400;
+    throw err;
+  }
   const sb = getSupabase();
-  const { data: store, error } = await sb
+  let { data: store, error } = await sb
     .from('stores')
     .insert({
       owner_user_id: ownerUserId,
       name: String(name).trim(),
+      bir_id: bir_id ? String(bir_id).trim() : null,
+      ewallet_qr_url: ewallet_qr_url || null,
+      access_code: cleanCode,
       description: description || 'Clean, safe drinking water refilling station & delivery.',
       barangay: barangay || 'Barangay 10 (Impalambong)',
       address: address || 'Malaybalay City, Bukidnon',
@@ -162,6 +172,23 @@ async function createStore({ ownerUserId, name, description, barangay, address, 
     })
     .select()
     .single();
+  if (error && error.code === '42703') {
+    ({ data: store, error } = await sb
+      .from('stores')
+      .insert({
+        owner_user_id: ownerUserId,
+        name: String(name).trim(),
+        description: description || 'Clean, safe drinking water refilling station & delivery.',
+        barangay: barangay || 'Barangay 10 (Impalambong)',
+        address: address || 'Malaybalay City, Bukidnon',
+        lat: Number(lat) || 8.1575,
+        lng: Number(lng) || 125.1277,
+        contact_number: contact_number || '',
+        is_active: true,
+      })
+      .select()
+      .single());
+  }
   if (error) throw error;
 
   // Seed default gallon products for this new store
@@ -179,22 +206,108 @@ async function createStore({ ownerUserId, name, description, barangay, address, 
     // Non-fatal if store_id isn't on gallons yet
   }
 
-  // Upgrade customer who opens a store to 'owner' so they can manage their store dashboard
+  // Promote store creator to 'owner' and issue refreshed session token
+  let updatedUser = null;
+  let refreshedToken = null;
   try {
-    await sb
+    const { data: u } = await sb
       .from('users')
       .update({ role: 'owner' })
       .eq('id', ownerUserId)
-      .eq('role', 'customer');
+      .select()
+      .single();
+    if (u) {
+      updatedUser = u;
+      refreshedToken = signAccessToken(u);
+    }
   } catch {
     // Non-fatal
   }
 
-  return store;
+  return { store, user: updatedUser, token: refreshedToken };
+}
+
+async function verifyStoreCode(storeId, code, actorUser = null, targetRole = null) {
+  const clean = String(code || '').trim();
+  if (!/^\d{6}$/.test(clean)) {
+    const err = new Error('Enter a valid 6-digit master store code.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let verifiedStore = null;
+  if (String(storeId).startsWith('store-')) {
+    const demo = FALLBACK_STORES.find((s) => s.store_id === storeId);
+    if (!demo) {
+      const err = new Error('Store not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (clean !== '123456') {
+      const err = new Error('Invalid 6-digit master store code. (Demo store code is 123456)');
+      err.statusCode = 403;
+      throw err;
+    }
+    verifiedStore = demo;
+  } else {
+    const sb = getSupabase();
+    const { data: store, error } = await sb.from('stores').select('*').eq('store_id', storeId).maybeSingle();
+    if (error) throw error;
+    if (!store) {
+      const err = new Error('Store not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+    const expected = String(store.access_code || '123456').trim();
+    if (clean !== expected) {
+      const err = new Error('Invalid 6-digit master store code.');
+      err.statusCode = 403;
+      throw err;
+    }
+    verifiedStore = store;
+  }
+
+  // Issue a store-scoped session role when entering Store Owner / Store Staff / Store Rider
+  let updatedUser = null;
+  let token = null;
+  if (actorUser && targetRole) {
+    const { switchMyRole } = require('./auth.service');
+    const mappedRole =
+      targetRole === 'store_owner' ? 'owner' : targetRole === 'store_staff' ? 'staff' : 'rider';
+    try {
+      const switched = await switchMyRole(actorUser.id || actorUser._id, mappedRole);
+      updatedUser = switched.user;
+      token = switched.token;
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  return { verified: true, store: verifiedStore, user: updatedUser, token };
+}
+
+async function updateStore(storeId, updates) {
+  const sb = getSupabase();
+  const allowed = {};
+  ['name', 'bir_id', 'ewallet_qr_url', 'access_code', 'description', 'barangay', 'address', 'lat', 'lng', 'contact_number', 'is_active'].forEach((k) => {
+    if (updates[k] !== undefined) allowed[k] = updates[k];
+  });
+  const { data, error } = await sb.from('stores').update(allowed).eq('store_id', storeId).select().single();
+  if (error) throw error;
+  return data;
+}
+
+async function deleteStore(storeId) {
+  const sb = getSupabase();
+  const { error } = await sb.from('stores').delete().eq('store_id', storeId);
+  if (error) throw error;
 }
 
 module.exports = {
   listStores,
   getMyStore,
   createStore,
+  verifyStoreCode,
+  updateStore,
+  deleteStore,
 };

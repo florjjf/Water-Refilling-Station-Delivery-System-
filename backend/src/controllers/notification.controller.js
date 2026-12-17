@@ -13,4 +13,23 @@ async function listNotifications(req, res, next) {
   }
 }
 
-module.exports = { listNotifications };
+async function createSpecialOrderRequest(req, res, next) {
+  try {
+    const item = await notificationService.createSpecialOrderRequest({
+      user: req.user,
+      store_id: req.body.store_id,
+      store_name: req.body.store_name,
+      message: req.body.message,
+      customer_address: req.body.customer_address,
+    });
+    return res.status(201).json({
+      success: true,
+      message: 'Special order request sent to the seller!',
+      data: item,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+module.exports = { listNotifications, createSpecialOrderRequest };

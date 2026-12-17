@@ -1,12 +1,14 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import { authService } from '../../api/authService';
 import { getRoleHomePath } from '../../config/constants';
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { Icon } from '../../components/common/Icon';
 import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
 import { MultiDeviceFunnelModal } from '../../components/common/MultiDeviceFunnelModal';
 import { ThemeToggle } from '../../components/common/ThemeToggle';
+import { Modal } from '../../components/common/UI';
 
 const ROLE_PORTALS = [
   { key: 'owner', label: 'Owner', email: 'owner@aguavita.local', desc: 'Admin & full control' },
@@ -21,9 +23,10 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [funnelOpen, setFunnelOpen] = useState(false);
+  const [testerOpen, setTesterOpen] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login, googleLogin, sessionExpiredMessage } = useAuth();
+  const { login, googleLogin, updateSession, sessionExpiredMessage } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -53,6 +56,21 @@ export function LoginPage() {
       navigate(getPostLoginPath(), { replace: true });
     } catch (err) {
       setError(err?.message || 'Invalid credentials. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleTesterEnter = async (role, path) => {
+    setError('');
+    setLoading(true);
+    try {
+      const res = await authService.testerLogin(role);
+      updateSession({ user: res.user, token: res.token });
+      setTesterOpen(false);
+      navigate(path, { replace: true });
+    } catch (err) {
+      setError(err?.message || 'Unable to launch Identity Tester.');
     } finally {
       setLoading(false);
     }
@@ -209,6 +227,17 @@ export function LoginPage() {
             )}
           </button>
 
+          <button
+            type="button"
+            className="btn-outline btn-block"
+            style={{ marginTop: '0.65rem', justifyContent: 'center' }}
+            disabled={loading}
+            onClick={() => setTesterOpen(true)}
+          >
+            <Icon name="shield" size={16} />
+            <span>Identity Tester (Choose Role — Full Access)</span>
+          </button>
+
           <div className="help" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
             <span>
               New here?{' '}
@@ -228,6 +257,36 @@ export function LoginPage() {
       </section>
 
       <MultiDeviceFunnelModal open={funnelOpen} onClose={() => setFunnelOpen(false)} />
+
+      <Modal
+        open={testerOpen}
+        onClose={() => setTesterOpen(false)}
+        title="Identity Tester — Choose Role"
+        subtitle="Jump directly into any portal with full customer, rider, staff, and owner access."
+      >
+        <div style={{ display: 'grid', gap: '0.6rem' }}>
+          {[
+            { label: 'System Owner (Everything)', role: 'owner', path: '/admin/dashboard' },
+            { label: 'Store Owner', role: 'owner', path: '/store-owner/dashboard' },
+            { label: 'Store Staff', role: 'staff', path: '/store-staff/dashboard' },
+            { label: 'Store Rider', role: 'rider', path: '/store-rider/dashboard' },
+            { label: 'Customer (Marketplace)', role: 'customer', path: '/marketplace' },
+            { label: 'Role Selector ("What are you?")', role: 'owner', path: '/role-select' },
+          ].map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              className="btn-outline"
+              style={{ justifyContent: 'space-between', padding: '0.75rem 1rem' }}
+              disabled={loading}
+              onClick={() => handleTesterEnter(item.role, item.path)}
+            >
+              <strong>{item.label}</strong>
+              <span>&rarr;</span>
+            </button>
+          ))}
+        </div>
+      </Modal>
     </div>
   );
 }

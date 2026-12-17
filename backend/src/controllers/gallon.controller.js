@@ -2,7 +2,12 @@ const gallonService = require('../services/gallon.service');
 
 async function createProduct(req, res, next) {
   try {
-    const product = await gallonService.createProduct(req.body);
+    const storeId = req.headers['x-store-id'] || req.query.store_id || req.body.store_id || null;
+    const payload = { ...req.body };
+    if (storeId && !String(storeId).startsWith('store-')) {
+      payload.store_id = storeId;
+    }
+    const product = await gallonService.createProduct(payload);
     return res.status(201).json({
       success: true,
       message: 'Product created successfully.',
@@ -15,7 +20,8 @@ async function createProduct(req, res, next) {
 
 async function listProducts(req, res, next) {
   try {
-    const result = await gallonService.listProducts(req.query);
+    const storeId = req.headers['x-store-id'] || req.query.store_id || null;
+    const result = await gallonService.listProducts({ ...req.query, store_id: storeId });
     return res.status(200).json({
       success: true,
       message: 'Products retrieved successfully.',

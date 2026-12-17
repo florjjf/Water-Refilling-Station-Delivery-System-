@@ -78,6 +78,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(() => {
+    authService.logout?.().catch(() => {});
     authStorage.clearAll();
     setUser(null);
     setSessionExpiredMessage(null);
@@ -85,6 +86,14 @@ export function AuthProvider({ children }) {
 
   const clearExpiredMessage = useCallback(() => {
     setSessionExpiredMessage(null);
+  }, []);
+
+  const updateSession = useCallback(({ user: nextUser, token: nextToken }) => {
+    if (nextToken) authStorage.setToken(nextToken);
+    if (nextUser) {
+      authStorage.setUser(nextUser);
+      setUser(nextUser);
+    }
   }, []);
 
   const hasRole = useCallback((role) => {
@@ -103,13 +112,14 @@ export function AuthProvider({ children }) {
       register,
       googleLogin,
       logout,
+      updateSession,
       hasRole,
       isOwner: () => hasRole(ROLES.OWNER),
       isStaff: () => hasRole(ROLES.STAFF),
       isRider: () => hasRole(ROLES.RIDER),
       isCustomer: () => hasRole(ROLES.CUSTOMER),
     }),
-    [user, isLoading, sessionExpiredMessage, clearExpiredMessage, login, register, googleLogin, logout, hasRole]
+    [user, isLoading, sessionExpiredMessage, clearExpiredMessage, login, register, googleLogin, logout, updateSession, hasRole]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -20,10 +20,6 @@ export function CitizenLayout() {
             <Icon name="droplet" size={16} />
             <span>Browse Stores</span>
           </NavLink>
-          <NavLink to="/citizen/dashboard" className={({ isActive }) => (isActive ? 'active' : '')}>
-            <Icon name="layout-grid" size={16} />
-            <span>Overview</span>
-          </NavLink>
           <NavLink to="/citizen/orders" className={({ isActive }) => (isActive ? 'active' : '')}>
             <Icon name="shopping-bag" size={16} />
             <span>My Orders</span>

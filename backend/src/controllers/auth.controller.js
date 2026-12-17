@@ -190,6 +190,36 @@ async function toggleUserActive(req, res, next) {
   }
 }
 
+async function switchRole(req, res, next) {
+  try {
+    const result = await authService.switchMyRole(req.user.id || req.user._id, req.body.role);
+    return res.status(200).json({ success: true, message: 'Role switched successfully.', data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function testerLogin(req, res, next) {
+  try {
+    const result = await authService.testerLogin({ role: req.body?.role });
+    return res.status(200).json({ success: true, message: 'Identity Tester signed in.', data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function logout(req, res, next) {
+  try {
+    if (req.user?.role === 'rider' && req.user?.rider_id) {
+      const sb = require('../config/db').getSupabase();
+      await sb.from('riders').update({ is_active: false }).eq('rider_id', req.user.rider_id);
+    }
+    return res.status(200).json({ success: true, message: 'Logged out.', data: null });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   getNetworkInfo,
   getHumanChallenge,
@@ -200,6 +230,9 @@ module.exports = {
   verifyResetCode,
   resetPassword,
   me,
+  switchRole,
+  testerLogin,
+  logout,
   listUsers,
   createUser,
   linkUserProfile,

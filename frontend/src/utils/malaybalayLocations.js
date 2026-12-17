@@ -20,6 +20,21 @@ export const MALAYBALAY_BARANGAYS = [
   { name: 'Patpat', lat: 8.1684, lng: 125.1422 },
 ];
 
+export const OUTSIDE_MALAYBALAY = 'Outside Malaybalay City (Other Area)';
+
+export function isInsideMalaybalay(barangay, address = '') {
+  const b = String(barangay || '').trim();
+  if (b === OUTSIDE_MALAYBALAY) return false;
+  if (MALAYBALAY_BARANGAYS.some((item) => item.name.toLowerCase() === b.toLowerCase())) {
+    return true;
+  }
+  const addrLower = String(address || '').toLowerCase();
+  if (addrLower && !addrLower.includes('malaybalay') && !b) {
+    return false;
+  }
+  return true;
+}
+
 export function getBarangayCoords(barangayName) {
   const match = MALAYBALAY_BARANGAYS.find(
     (b) => b.name.toLowerCase() === String(barangayName || '').trim().toLowerCase()

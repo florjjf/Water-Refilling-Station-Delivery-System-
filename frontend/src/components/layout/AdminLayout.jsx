@@ -7,10 +7,10 @@ import { NotificationBell } from '../common/NotificationBell';
 import { ThemeToggle } from '../common/ThemeToggle';
 
 const ADMIN_ITEMS = [
-  { path: '/admin/dashboard', label: 'Dashboard', icon: 'layout-grid', end: true },
-  { path: '/admin/staff', label: 'Staff & Roles', icon: 'shield' },
-  { path: '/admin/customers', label: 'Customers', icon: 'users' },
-  { path: '/admin/orders', label: 'Orders', icon: 'shopping-bag' },
+  { path: '/admin/dashboard', label: 'Overview', icon: 'layout-grid', end: true },
+  { path: '/admin/stores', label: 'Manage Stores', icon: 'droplet' },
+  { path: '/admin/staff', label: 'Staff & Sellers', icon: 'shield' },
+  { path: '/admin/customers', label: 'All Customers', icon: 'users' },
   { path: '/admin/payroll', label: 'Payroll & Shifts', icon: 'credit-card' },
   { path: '/admin/settings', label: 'System Settings', icon: 'settings' },
 ];

@@ -1,12 +1,27 @@
+import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import { authService } from '../../api/authService';
 import { BrandLogo } from '../common/BrandLogo';
 import { Icon } from '../common/Icon';
 import { NotificationBell } from '../common/NotificationBell';
 import { ThemeToggle } from '../common/ThemeToggle';
 
-export function RiderLayout() {
-  const { user, logout } = useAuth();
+export function RiderLayout({ portalPrefix = '/rider' }) {
+  const { user, logout, updateSession } = useAuth();
+
+  useEffect(() => {
+    if (portalPrefix === '/store-rider' && user && user.role !== 'rider') {
+      authService
+        .switchRole('rider')
+        .then((res) => {
+          if (res?.user || res?.token) {
+            updateSession({ user: res.user, token: res.token });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [portalPrefix, user?.role]);
 
   return (
     <div className="app portal-layout rider-layout">
@@ -16,17 +31,21 @@ export function RiderLayout() {
         </div>
 
         <nav className="portal-nav" aria-label="Rider navigation">
-          <NavLink to="/rider/dashboard" className={({ isActive }) => (isActive ? 'active' : '')}>
+          <NavLink to={`${portalPrefix}/dashboard`} className={({ isActive }) => (isActive ? 'active' : '')}>
             <Icon name="layout-grid" size={16} />
             <span>Dashboard</span>
           </NavLink>
-          <NavLink to="/rider/deliveries" className={({ isActive }) => (isActive ? 'active' : '')}>
+          <NavLink to={`${portalPrefix}/deliveries`} className={({ isActive }) => (isActive ? 'active' : '')}>
             <Icon name="truck" size={16} />
-            <span>My Deliveries</span>
+            <span>Assigned Orders</span>
           </NavLink>
-          <NavLink to="/rider/scan" className={({ isActive }) => (isActive ? 'active' : '')}>
+          <NavLink to={`${portalPrefix}/scan`} className={({ isActive }) => (isActive ? 'active' : '')}>
             <Icon name="qr-code" size={16} />
             <span>Scan QR</span>
+          </NavLink>
+          <NavLink to={`${portalPrefix}/profile`} className={({ isActive }) => (isActive ? 'active' : '')}>
+            <Icon name="user" size={16} />
+            <span>Profile</span>
           </NavLink>
         </nav>
 

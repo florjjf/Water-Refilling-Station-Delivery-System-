@@ -1,11 +1,78 @@
 const { getSupabase } = require('../config/db');
 const { ROLES } = require('../config/constants');
+const { logAudit } = require('../helpers/auditLogger');
+
+// In-memory fallback buffer so special order requests appear immediately even if audit_logs isn't migrated yet
+const memorySpecialRequests = [];
+
+async function createSpecialOrderRequest({ user, store_id = null, store_name = 'AguaVita Store', message, customer_address = '' }) {
+  if (!message || !String(message).trim()) {
+    const err = new Error('Please enter a message for the seller.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const item = {
+    id: `special-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    store_id,
+    store_name: store_name || 'AguaVita Store',
+    customer_name: user?.full_name || user?.email || 'Customer',
+    customer_email: user?.email || '',
+    customer_address: customer_address || user?.address || 'Outside Malaybalay City',
+    message: String(message).trim(),
+    created_at: new Date().toISOString(),
+  };
+
+  memorySpecialRequests.unshift(item);
+  if (memorySpecialRequests.length > 30) memorySpecialRequests.pop();
+
+  await logAudit({
+    action: 'SPECIAL_ORDER_REQUEST',
+    actorId: user?.id || user?._id || null,
+    targetId: store_id || 'marketplace',
+    details: item,
+  });
+
+  return item;
+}
 
 async function getNotificationsForUser(user) {
   const sb = getSupabase();
   const notifications = [];
 
   if ([ROLES.OWNER, ROLES.STAFF].includes(user.role)) {
+    // Include Special Order Requests from outside-Malaybalay customers
+    let specialRows = [];
+    try {
+      const { data: auditSpecial } = await sb
+        .from('audit_logs')
+        .select('*')
+        .eq('action', 'SPECIAL_ORDER_REQUEST')
+        .order('created_at', { ascending: false })
+        .limit(10);
+      if (Array.isArray(auditSpecial) && auditSpecial.length > 0) {
+        specialRows = auditSpecial.map((row) => ({
+          id: `special-${row.audit_id}`,
+          ...(row.details || {}),
+          created_at: row.created_at,
+        }));
+      }
+    } catch {
+      specialRows = [];
+    }
+    const mergedSpecial = specialRows.length > 0 ? specialRows : memorySpecialRequests;
+    mergedSpecial.slice(0, 10).forEach((sp) => {
+      notifications.push({
+        id: sp.id,
+        type: 'warning',
+        icon: 'message-square',
+        title: `Special Order Request (${sp.store_name || 'Store'})`,
+        message: `${sp.customer_name || 'Customer'} (${sp.customer_address || 'Outside Malaybalay'}): "${sp.message}"`,
+        link: '/staff/orders',
+        createdAt: sp.created_at,
+      });
+    });
+
     const [gallonsRes, pendingOrdersRes, unassignedDelRes, unpaidOrdersRes] = await Promise.all([
       sb.from('gallons').select('gallon_id, gallon_type, stock_quantity, low_stock_threshold'),
       sb
@@ -161,4 +228,4 @@ async function getNotificationsForUser(user) {
     .slice(0, 15);
 }
 
-module.exports = { getNotificationsForUser };
+module.exports = { getNotificationsForUser, createSpecialOrderRequest };

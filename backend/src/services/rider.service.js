@@ -5,7 +5,25 @@ async function createRider(data) {
 }
 
 async function listRiders({ page = 1, limit = 10, search }) {
-  return Rider.list({ page, limit, search });
+  const result = await Rider.list({ page, limit, search });
+  try {
+    const sb = require('../config/db').getSupabase();
+    const { data: activeDeliveries } = await sb
+      .from('deliveries')
+      .select('rider_id, delivery_status')
+      .in('delivery_status', ['Assigned', 'Out for delivery']);
+    const occupiedIds = new Set((activeDeliveries || []).map((d) => String(d.rider_id)).filter(Boolean));
+    result.riders = (result.riders || []).map((r) => {
+      let live_status = 'Inactive';
+      if (r.is_active !== false) {
+        live_status = occupiedIds.has(String(r.rider_id)) ? 'Occupied' : 'Active';
+      }
+      return { ...r, live_status };
+    });
+  } catch {
+    // Non-fatal fallback
+  }
+  return result;
 }
 
 async function getRider(riderId) {

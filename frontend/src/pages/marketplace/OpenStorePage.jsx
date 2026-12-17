@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { storeService } from '../../api/storeService';
+import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { formatPhoneInput } from '../../utils/normalizers';
 import { MALAYBALAY_BARANGAYS, getBarangayCoords } from '../../utils/malaybalayLocations';
@@ -8,9 +9,12 @@ import { BrandLogo } from '../../components/common/BrandLogo';
 
 export function OpenStorePage() {
   const navigate = useNavigate();
+  const { updateSession } = useAuth();
   const { show } = useToast();
   const [form, setForm] = useState({
     name: '',
+    bir_id: '',
+    access_code: '123456',
     description: 'Clean, safe drinking water refilling station & fast delivery.',
     barangay: 'Barangay 10 (Impalambong)',
     address: '',
@@ -25,14 +29,20 @@ export function OpenStorePage() {
     setError('');
     try {
       const coords = getBarangayCoords(form.barangay);
-      await storeService.createStore({
+      const res = await storeService.createStore({
         ...form,
         address: form.address ? `${form.address}, ${form.barangay}, Malaybalay City` : `${form.barangay}, Malaybalay City`,
         lat: coords.lat,
         lng: coords.lng,
       });
+      if (res?.user || res?.token) {
+        updateSession({ user: res.user, token: res.token });
+      }
+      if (res?.store) {
+        storeService.setActiveStore(res.store);
+      }
       show('Your online water refilling store is now open!', 'success');
-      navigate('/staff/dashboard', { replace: true });
+      navigate('/store-owner/dashboard', { replace: true });
     } catch (err) {
       setError(err?.message || 'Unable to open store.');
     } finally {
@@ -66,6 +76,30 @@ export function OpenStorePage() {
               placeholder="e.g. Rey's Pure Water Station"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </div>
+
+          <div className="form-group">
+            <label>BIR (Store) ID</label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. 123-456-789-000"
+              value={form.bir_id}
+              onChange={(e) => setForm({ ...form, bir_id: e.target.value })}
+            />
+          </div>
+
+          <div className="form-group">
+            <label>Master 6-Digit Store Code (For Staff &amp; Riders)</label>
+            <input
+              type="text"
+              required
+              maxLength={6}
+              pattern="\d{6}"
+              placeholder="6-digit code e.g. 123456"
+              value={form.access_code}
+              onChange={(e) => setForm({ ...form, access_code: e.target.value.replace(/\D/g, '').slice(0, 6) })}
             />
           </div>
 

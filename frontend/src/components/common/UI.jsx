@@ -17,6 +17,7 @@ const STATUS_STYLE = {
   'On duty': 'green',
   'Off duty': 'gray',
   Active: 'green',
+  Occupied: 'amber',
   Inactive: 'gray',
   'In stock': 'green',
   'Low stock': 'amber',

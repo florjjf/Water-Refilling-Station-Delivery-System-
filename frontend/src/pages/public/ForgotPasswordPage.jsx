@@ -20,10 +20,17 @@ export function ForgotPasswordPage() {
   const handleSendCode = async (e) => {
     e.preventDefault();
     setError('');
+    const trimmed = email.trim().toLowerCase();
+    if (!trimmed.endsWith('@gmail.com')) {
+      const msg = 'You are not using a Gmail account. Password reset codes can only be sent to an @gmail.com address.';
+      setError(msg);
+      show(msg, 'error');
+      return;
+    }
     setLoading(true);
     try {
-      await authService.forgotPassword({ email: email.trim() });
-      show('4-digit verification code sent to your email.', 'success');
+      await authService.forgotPassword({ email: trimmed });
+      show('4-digit verification code sent to your Gmail.', 'success');
       setStep(2);
     } catch (err) {
       setError(err?.message || 'Unable to send verification code.');
